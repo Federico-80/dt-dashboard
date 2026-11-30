@@ -1399,7 +1399,10 @@ def tyres3_items(ix, iy, iw, ih):
     if iw / max(ih, 1) > 2.8 or ih / max(iw, 1) > 2.8:
         return tyres2_items(ix, iy, iw, ih)
     items = []
-    g = 6
+    # margine: lascia spazio alla scritta della cornice ("GOMME") e stacca i riquadri dal bordo
+    mx, mt, mb = clamp(iw * 0.025, 3, 10), clamp(ih * 0.06, 6, 16), clamp(ih * 0.02, 2, 6)
+    ix, iy, iw, ih = ix + mx, iy + mt, iw - 2 * mx, ih - mt - mb
+    g = 8
     bw_, bh_ = (iw - g) / 2.0, (ih - g) / 2.0
     comp_js = ("var m = $prop('DTPlugin.Gomma_%s_Mescola');\r\n"
                "var n = {'S': 'SOFT', 'M': 'MED', 'H': 'HARD', 'W': 'WET', 'I': 'INT'}[m];\r\n"
@@ -1409,7 +1412,7 @@ def tyres3_items(ix, iy, iw, ih):
         r, c = divmod(i, 2)
         x0, y0 = ix + c * (bw_ + g), iy + r * (bh_ + g)
         left = c == 0                                  # gomme di sinistra: disegno a destra (verso il centro)
-        items.append(rect("Gomma %s riquadro" % k, x0, y0, bw_, bh_, bg="#00000000", border="#FFD8D8D8", bw=2, radius=8))
+        items.append(rect("Gomma %s riquadro" % k, x0, y0, bw_, bh_, bg="#00000000", border="#80A0A0A0", bw=1, radius=8))
         pad = clamp(bh_ * 0.06, 3, 10)
         th = clamp(bh_ * 0.17, 10, 26)                 # titolo
         tfs = fit(bw_ * 0.6, th, 7, 0.85)
