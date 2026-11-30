@@ -1,5 +1,5 @@
 {
-  "version": "2.36",
-  "notes": "2.36: nuova scheda gomme (riquadro per ruota, temperatura grande, mescola colorata), avviso fine giro con posizione/tempo/delta/settori, finestra box con un solo giro, scelta schede con ricerca e categorie",
+  "version": "2.37",
+  "notes": "Scheda gomme: riquadri più piccoli, spazio per la scritta GOMME, bordo sottile",
   "date": "2026-11-30"
 }
