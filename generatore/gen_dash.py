@@ -722,6 +722,97 @@ def strategy_items(w, h):
     return it
 
 
+def lap_sum_items(x, y, w, h):
+    """Riepilogo di fine giro: posizione di classe (+ posizioni guadagnate), tempo del giro (+ differenza con l'ultimo),
+    delta sul migliore della sessione, i 3 settori (barra colorata, differenza col tuo migliore, tempo).
+    Tutte le colonne hanno le stesse 3 righe (nome, valore grande, riga piccola) con caratteri uguali."""
+    def g(key):
+        return js("var v = $prop('DTPlugin.Giro_%s');\r\nreturn v ? v : '';" % key)
+
+    def gc(key, dflt="#FFFFFFFF"):
+        return js("var c = $prop('DTPlugin.Giro_%s');\r\nreturn c ? c : '%s';" % (key, dflt))
+
+    GREYC = "#FF9E9E9E"
+    # colonne: (nome, larghezza relativa, etichetta, chiave etichetta, valore, chiave, chiave colore, sotto, chiave sotto, chiave colore sotto, colore esempio valore, colore esempio sotto)
+    cols = [("pos", 1.0, "CLASSE", None, "P2", "Pos", None, "+1 QUESTO GIRO", "PosTesto", "PosColore", WHITE, "#FF00E676"),
+            ("tempo", 1.45, "GIRO 14", "Titolo", "2:03.355", "Tempo", None, "+0.233", "Ultimo", "UltimoColore", WHITE, "#FFFFD600"),
+            ("delta", 1.2, "DELTA GIRO", None, "+0.233", "Delta", "DeltaColore", "VS MIGLIORE", None, None, "#FFFFD600", GREYC)]
+    secs = [("#FF00E676", "-0.084", "41.102"), ("#FFD500F9", "-0.212", "39.874"), ("#FFFFD600", "+0.529", "42.379")]
+    it = []
+    if w >= h * 2.6:                                   # striscia bassa: tutto su una riga
+        gap = w * 0.025
+        wts = [c[1] for c in cols] + [0.95, 0.95, 0.95]
+        unit = (w - gap * (len(wts) - 1)) / sum(wts)
+        boxes, xx = [], x
+        for k in wts:
+            boxes.append((xx, unit * k)); xx += unit * k + gap
+        rows = [(y, h)] * 6
+    elif w >= h * 1.1:                                 # riquadro largo: sopra posizione / giro / delta, sotto i settori
+        gap = w * 0.04
+        unit = (w - 2 * gap) / sum(c[1] for c in cols)
+        boxes, xx = [], x
+        for c in cols:
+            boxes.append((xx, unit * c[1])); xx += unit * c[1] + gap
+        sw = (w - 2 * gap) / 3.0
+        boxes += [(x + k * (sw + gap), sw) for k in range(3)]
+        r1 = h * 0.48
+        rows = [(y, r1)] * 3 + [(y + r1 + h * 0.06, h - r1 - h * 0.06)] * 3
+    else:                                              # di lato (stretto e alto)
+        rA, rB = h * 0.27, h * 0.25
+        half = (w - 10) / 2.0
+        sy = y + rA + rB + h * 0.06
+        sw = (w - 16) / 3.0
+        boxes = [(x, half), (x + half + 10, half), (x, w)] + [(x + k * (sw + 8), sw) for k in range(3)]
+        rows = [(y, rA), (y, rA), (y + rA + h * 0.02, rB)] + [(sy, h - (sy - y))] * 3
+    # caratteri uguali per tutte le colonne (le misure piu' strette decidono)
+    def per_row(vals):
+        m = {}
+        for n, (ry, rh) in enumerate(rows):
+            m[ry] = min(m.get(ry, 999), vals[n])
+        return m
+    lab_by_row = per_row([fit(bw - 6, rh * 0.20, 10, 0.8, 0.62) for (bx, bw), (ry, rh) in zip(boxes, rows)])
+    sub_by_row = per_row([fit(bw - 6, rh * 0.20, 13 if n == 0 else 9, 0.8, 0.6) for n, ((bx, bw), (ry, rh)) in enumerate(zip(boxes, rows))])
+    # numeri grandi: uguali sulla stessa riga (nel riquadro di lato ogni riga ha il suo)
+    bf = [fit(bw - 6, rh * 0.48, 8 if n == 1 else 6, 0.86, 0.6) for n, ((bx, bw), (ry, rh)) in enumerate(zip(boxes, rows))]
+    big_by_row = {}
+    for n, (ry, rh) in enumerate(rows):
+        big_by_row[ry] = min(big_by_row.get(ry, 999), bf[n])
+
+    for n, c in enumerate(cols):
+        name, _, lab, lab_k, big, big_k, big_ck, sub, sub_k, sub_ck, big_sc, sub_sc = c
+        (bx, bw), (ry, rh) = boxes[n], rows[n]
+        l_h, s_h = rh * 0.22, rh * 0.22
+        b_h = rh - l_h - s_h
+        it.append(text("Giro %s nome" % name, bx, ry, bw, l_h, None, lab, lab_by_row[ry], GREYC, weight="Bold",
+                       bindings={"Text": g(lab_k)} if lab_k else None))
+        b = {"Text": g(big_k)}
+        if big_ck:
+            b["TextColor"] = gc(big_ck)
+        it.append(text("Giro %s valore" % name, bx, ry + l_h, bw, b_h, None, big, big_by_row[ry], big_sc, weight="Black", bindings=b))
+        sb = None
+        if sub_k:
+            sb = {"Text": g(sub_k), "TextColor": gc(sub_ck, GREYC)}
+        it.append(text("Giro %s sotto" % name, bx, ry + l_h + b_h, bw, s_h, None, sub, sub_by_row[ry], sub_sc, weight="Bold", bindings=sb))
+    for k in range(3):
+        (bx, bw), (ry, rh) = boxes[3 + k], rows[3 + k]
+        col, dl, tm = secs[k]
+        bar = max(4, rh * 0.05)
+        r = rect("Giro S%d barra" % (k + 1), bx, ry, bw, bar, bg=col, radius=int(bar / 2), bindings={"BackgroundColor": gc("S%d_Colore" % (k + 1), "#FF4A4A4A")})
+        r["_pv"]["bg"] = col
+        it.append(r)
+        l_h, s_h = rh * 0.22 - bar, rh * 0.22
+        b_h = rh - bar - l_h - s_h
+        it.append(text("Giro S%d nome" % (k + 1), bx, ry + bar, bw, l_h, None, "S%d" % (k + 1), lab_by_row[ry], GREYC, weight="Bold"))
+        it.append(text("Giro S%d delta" % (k + 1), bx, ry + bar + l_h, bw, b_h, None, dl, big_by_row[ry], col, weight="Black",
+                       bindings={"Text": g("S%d_Delta" % (k + 1)), "TextColor": gc("S%d_Colore" % (k + 1))}))
+        it.append(text("Giro S%d tempo" % (k + 1), bx, ry + bar + l_h + b_h, bw, s_h, None, tm, sub_by_row[ry], WHITE, weight="Bold",
+                       bindings={"Text": g("S%d_Tempo" % (k + 1))}))
+        if k > 0:
+            gx = bx - (bx - (boxes[2 + k][0] + boxes[2 + k][1])) / 2
+            it.append(rect("Giro S%d divisorio" % (k + 1), gx - 1, ry + bar + l_h * 0.5, 2, rh - bar - l_h * 0.5, bg="#FF3A3A3A", radius=0))
+    return it
+
+
 def strat_alert_items(x, y, w, h):
     """Strategia gara nell'avviso (di lato a ogni giro): finestra box larga in alto, sotto gli altri valori
     (nome sopra, valore grande sotto)."""
@@ -1830,6 +1921,8 @@ def alert_layer():
         kids += nl
         kids.append(layer("Schema danni", damage_items(ix, iy, iw, ih), None, ("Avviso_Danni", 1),
                           vis_js="return $prop('DTPlugin.Avviso_Danni') === true;"))
+        kids.append(layer("Riepilogo giro", lap_sum_items(x + w * 0.03, y + h * 0.05, w * 0.94, h * 0.90), None, ("Avviso_Giro", 1),
+                          vis_js="return $prop('DTPlugin.Avviso_Giro') === true;"))
         kids.append(layer("Strategia", strat_alert_items(ix, iy, iw, ih), None, ("Avviso_Strategia", 1),
                           vis_js="return $prop('DTPlugin.Avviso_Strategia') === true;"))
         if vi in (7, 8):

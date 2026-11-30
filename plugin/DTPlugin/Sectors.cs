@@ -21,6 +21,16 @@ namespace FedeDashboard
         readonly string[] cur = { Grey, Grey, Grey }, last = { Grey, Grey, Grey };
         readonly bool[] curStrip = new bool[3], lastStrip = new bool[3];
         bool showLast;
+        // tempi e differenze col tuo migliore del giro in corso / dell'ultimo giro finito (per il riepilogo di fine giro)
+        readonly double[] curT = { double.NaN, double.NaN, double.NaN }, curD = { double.NaN, double.NaN, double.NaN };
+        readonly double[] lastT = { double.NaN, double.NaN, double.NaN }, lastD = { double.NaN, double.NaN, double.NaN };
+        readonly string[] lastC = { Grey, Grey, Grey };
+        /// <summary>Cresce di 1 ogni volta che un giro e' chiuso (settore 3 giudicato o tempo scaduto).</summary>
+        public int SummaryCount;
+        public double SummaryLapTime = double.NaN;
+        public double LastSectorTime(int i) { return lastT[i]; }
+        public double LastSectorDelta(int i) { return lastD[i]; }
+        public string LastSectorColor(int i) { return lastC[i]; }
         double prevCur1 = -1, prevCur2 = -1;
         int prevLaps = -1;
         bool pendingS3;
@@ -118,7 +128,7 @@ namespace FedeDashboard
         public void Reset()
         {
             others.Clear();
-            for (int i = 0; i < 3; i++) { myBest[i] = double.NaN; cur[i] = Grey; last[i] = Grey; curStrip[i] = false; lastStrip[i] = false; }
+            for (int i = 0; i < 3; i++) { myBest[i] = double.NaN; cur[i] = Grey; last[i] = Grey; curStrip[i] = false; lastStrip[i] = false; curT[i] = curD[i] = double.NaN; }
             showLast = false; prevCur1 = -1; prevCur2 = -1; prevLaps = -1; pendingS3 = false;
         }
 
@@ -141,6 +151,7 @@ namespace FedeDashboard
             {
                 cur[0] = Judge(0, cur1, out curStrip[0]);
                 cur[1] = Grey; cur[2] = Grey; curStrip[1] = false; curStrip[2] = false;
+                curT[1] = curT[2] = curD[1] = curD[2] = double.NaN;
                 showLast = false;
             }
             // settore 2 completato
@@ -156,6 +167,7 @@ namespace FedeDashboard
                 {
                     cur[2] = Judge(2, lastLap - last2, out curStrip[2]);
                     Array.Copy(cur, last, 3); Array.Copy(curStrip, lastStrip, 3);
+                    CloseLap(lastLap);
                     showLast = false;   // a fine giro le 3 barre si azzerano (grigie)
                     for (int i = 0; i < 3; i++) { cur[i] = Grey; curStrip[i] = false; }
                     pendingS3 = false;
@@ -164,6 +176,7 @@ namespace FedeDashboard
                 {
                     // giro non valido / senza tempo: mostra quel che c'e' e riparti
                     Array.Copy(cur, last, 3);
+                    CloseLap(N(src("CurrentPlayer.mLastLapTime")));
                     showLast = false;   // a fine giro le 3 barre si azzerano (grigie)
                     for (int i = 0; i < 3; i++) { cur[i] = Grey; curStrip[i] = false; }
                     pendingS3 = false;
@@ -172,10 +185,19 @@ namespace FedeDashboard
             prevCur1 = cur1; prevCur2 = double.IsNaN(cur2) ? -1 : cur2; prevLaps = lapsI;
         }
 
+        void CloseLap(double lapTime)
+        {
+            Array.Copy(curT, lastT, 3); Array.Copy(curD, lastD, 3); Array.Copy(cur, lastC, 3);
+            for (int i = 0; i < 3; i++) { curT[i] = double.NaN; curD[i] = double.NaN; }
+            SummaryLapTime = lapTime > 0 ? lapTime : double.NaN;
+            SummaryCount++;
+        }
+
         string Judge(int i, double t, out bool strip)
         {
             strip = false;
             if (!(t > 0) || t > 3600) return Grey;
+            curT[i] = t;
             // tuo migliore: quello visto dal plugin e quello che sa il gioco (giro migliore, anche di prima che SimHub partisse)
             if (!genericMode)
             {
@@ -183,6 +205,7 @@ namespace FedeDashboard
                 double g = i == 0 ? b1 : (i == 1 ? (b1 > 0 && b2 > b1 ? b2 - b1 : double.NaN) : (b2 > 0 && bl > b2 ? bl - b2 : double.NaN));
                 if (g > 0 && g < 3600 && (double.IsNaN(myBest[i]) || g < myBest[i])) myBest[i] = g;
             }
+            curD[i] = double.IsNaN(myBest[i]) ? double.NaN : t - myBest[i];
             bool personal = double.IsNaN(myBest[i]) || t <= myBest[i] + 0.0005;
             if (personal) myBest[i] = double.IsNaN(myBest[i]) ? t : Math.Min(myBest[i], t);
             if (!personal) return Yellow;

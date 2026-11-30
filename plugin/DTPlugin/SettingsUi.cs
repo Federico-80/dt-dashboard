@@ -1545,7 +1545,7 @@ namespace FedeDashboard
                        : a.Id == "Flag" ? "Bandiera gialla, blu, nera, bianca, arancio (meatball); verde e scacchi solo per qualche secondo. Resta accesa finché la bandiera è esposta."
                        : a.Id == "Change" ? "Quando cambi BB, TC, ABS, mappa... mostra il nuovo valore per qualche secondo."
                        : a.Id == "Strategy" ? "Solo in gara: a ogni giro, dopo l'avviso di fine giro, mostra soste, finestra box, ratio, giri alla fine, litri ed energia necessari."
-                       : "A ogni giro completato mostra i valori che scegli.";
+                       : "A ogni giro completato: posizione di classe e posizioni guadagnate, tempo del giro, delta sul tuo migliore e i 3 settori colorati.";
             dynamic right, body;
             dynamic card = Card(title, sub, out right, out body);
             right.Children.Add(Check("Attivo", a.Enabled, v => a.Enabled = v, AlertChanged));
@@ -1642,7 +1642,7 @@ namespace FedeDashboard
                 body.Children.Add(Help("Premi \"Assegna tasto\" e poi il tasto che vuoi usare: la strategia esce subito (anche fuori gara), ripremendolo si chiude. " +
                     "In alternativa: SimHub > Controlli ed eventi > azione DTPlugin.MostraStrategia.", "0,-2,0,8"));
             }
-            else if (a.Id == "Damage" || a.Id == "Flag")
+            else if (a.Id == "Damage" || a.Id == "Flag" || a.Id == "Lap")
             {
                 if (a.Id == "Damage")
                     body.Children.Add(Help("Lo schema danni si può anche mettere fisso in un riquadro: scheda \"Danni (schema auto)\" in Pagine e layout.", "0,4,0,0"));

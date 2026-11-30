@@ -255,7 +255,7 @@ namespace FedeDashboard
         DateTime damageUntil = DateTime.MinValue, flagTransientUntil = DateTime.MinValue;
         string transientFlag = "";
         bool lastGreen, lastChequered;
-        volatile bool alertDamage, alertStrategy;
+        volatile bool alertDamage, alertStrategy, alertLapSum;
         DateTime stratFrom = DateTime.MinValue, stratUntil = DateTime.MinValue;
         volatile bool engineOff, overRev;
         DateTime tcActiveUntil = DateTime.MinValue, absActiveUntil = DateTime.MinValue;
@@ -427,6 +427,12 @@ namespace FedeDashboard
             bridge.Attach("Attesa_StemmaNumero", () => Settings.Idle.BadgeShowNumber && !string.IsNullOrEmpty(Settings.Idle.Number));
             bridge.Attach("Avviso_Danni", () => alertDamage);
             bridge.Attach("Avviso_Strategia", () => alertStrategy);
+            bridge.Attach("Avviso_Giro", () => alertLapSum);
+            foreach (var key in LapSumKeys)
+            {
+                string kk = key;
+                bridge.Attach("Giro_" + kk, () => { string v; lock (lapSum) return lapSum.TryGetValue(kk, out v) ? v : ""; });
+            }
             bridge.Attach("Lift_Attivo", () => liftOn);
             bridge.Attach("FuelDelta_Colore", () => { double dd = fuelTrk.Delta; return double.IsNaN(dd) ? "#FFFFFFFF" : (dd <= 0 ? "#FF00E676" : "#FFFF1744"); });
             // giri di carburante / energia: bianchi, rossi da 3 giri in giu'
@@ -1417,7 +1423,7 @@ namespace FedeDashboard
             alertVariant = a.Variant;
             alertBg = a.UseFlagColor ? WithOpacity(bg, a.Opacity) : WithOpacity(a.Background, a.Opacity);
             alertFg = a.UseFlagColor ? fg : NormalizeColor(a.TextColor, "#FFFFFFFF");
-            alertDamage = false; alertStrategy = false;
+            alertDamage = false; alertStrategy = false; alertLapSum = false;
             MarkActive();
         }
 
@@ -1429,7 +1435,7 @@ namespace FedeDashboard
             alertVariant = a.Variant;
             alertBg = WithOpacity(a.Background, a.Opacity);
             alertFg = NormalizeColor(a.TextColor, "#FFFFFFFF");
-            alertDamage = true; alertStrategy = false;
+            alertDamage = true; alertStrategy = false; alertLapSum = false;
             MarkActive();
         }
 
@@ -1643,6 +1649,95 @@ namespace FedeDashboard
             stratUntil = now.AddSeconds(Math.Max(0.5, sa.Seconds));
         }
 
+        // ------------------------------------------------ riepilogo di fine giro
+        static readonly string[] LapSumKeys = {
+            "Pos", "PosTesto", "PosColore", "Titolo", "Tempo", "Ultimo", "UltimoColore", "Delta", "DeltaColore",
+            "S1_Colore", "S1_Delta", "S1_Tempo", "S2_Colore", "S2_Delta", "S2_Tempo", "S3_Colore", "S3_Delta", "S3_Tempo" };
+        readonly Dictionary<string, string> lapSum = new Dictionary<string, string>();
+        bool lapSumPending, stratAfterLap;
+        DateTime lapSumPendingUntil = DateTime.MinValue;
+        int lapSumSeen, lapSumCompleted, lapSumPosPrev;
+        double lapSumBest = double.NaN, lapSumPrevLap = double.NaN;
+
+        static string Signed(double d)
+        {
+            if (double.IsNaN(d)) return "-";
+            return (d >= 0 ? "+" : "-") + Math.Abs(d).ToString("0.000", CultureInfo.InvariantCulture);
+        }
+
+        static string DeltaColor(double d) { return double.IsNaN(d) ? "#FFBDBDBD" : (d <= 0 ? "#FF00E676" : "#FFFFD600"); }
+
+        /// <summary>Fotografia del giro appena finito: posizione di classe, tempo, delta sull'ultimo e sul migliore, settori.</summary>
+        void BuildLapSummary()
+        {
+            var d = new Dictionary<string, string>();
+            int pos = playerClassPos > 0 ? playerClassPos : AsInt(TimingPosition());
+            d["Pos"] = pos > 0 ? "P" + pos : "-";
+            if (pos > 0 && lapSumPosPrev > 0)
+            {
+                int g = lapSumPosPrev - pos;
+                d["PosTesto"] = (g > 0 ? "+" + g : g < 0 ? g.ToString(CultureInfo.InvariantCulture) : "=") + " QUESTO GIRO";
+                d["PosColore"] = g > 0 ? "#FF00E676" : g < 0 ? "#FFFF1744" : "#FF9E9E9E";
+            }
+            else { d["PosTesto"] = ""; d["PosColore"] = "#FF9E9E9E"; }
+            if (pos > 0) lapSumPosPrev = pos;
+            int n = lapSumCompleted > 0 ? lapSumCompleted : Math.Max(0, AsInt(bridge.GetPropertyValue("DataCorePlugin.GameData.CurrentLap")) - 1);
+            d["Titolo"] = n > 0 ? "GIRO " + n : "GIRO";
+            double t = sectors.SummaryLapTime;
+            if (!(t > 0)) t = Seconds(bridge.GetPropertyValue("DataCorePlugin.GameData.LastLapTime"));
+            bool valid = t > 0 && t < 3600;
+            d["Tempo"] = valid ? ValueFormatter.LapTime(t) : "-:--.---";
+            double vsLast = valid && lapSumPrevLap > 0 ? t - lapSumPrevLap : double.NaN;
+            d["Ultimo"] = double.IsNaN(vsLast) ? "" : Signed(vsLast);
+            d["UltimoColore"] = DeltaColor(vsLast);
+            if (valid && double.IsNaN(lapSumBest))
+            {
+                // migliore prima di questo giro: quello del gioco, se e' di un altro giro
+                double gb = Seconds(bridge.GetPropertyValue("DataCorePlugin.GameData.BestLapTime"));
+                if (gb > 0 && gb < t - 0.0005) lapSumBest = gb;
+            }
+            double vsBest = valid && lapSumBest > 0 ? t - lapSumBest : double.NaN;
+            d["Delta"] = Signed(vsBest);
+            d["DeltaColore"] = double.IsNaN(vsBest) ? "#FFFFFFFF" : DeltaColor(vsBest);
+            if (valid) { lapSumPrevLap = t; if (double.IsNaN(lapSumBest) || t < lapSumBest) lapSumBest = t; }
+            for (int i = 0; i < 3; i++)
+            {
+                double st = sectors.LastSectorTime(i), sd = sectors.LastSectorDelta(i);
+                string c = sectors.LastSectorColor(i);
+                d["S" + (i + 1) + "_Colore"] = string.IsNullOrEmpty(c) ? SectorTracker.Grey : c;
+                d["S" + (i + 1) + "_Tempo"] = st > 0 ? st.ToString("0.000", CultureInfo.InvariantCulture) : "-";
+                d["S" + (i + 1) + "_Delta"] = double.IsNaN(sd) ? (st > 0 ? "BEST" : "-") : Signed(sd);
+            }
+            lock (lapSum) { lapSum.Clear(); foreach (var kv in d) lapSum[kv.Key] = kv.Value; }
+        }
+
+        /// <summary>Valori d'esempio per il tasto Prova quando non si e' ancora fatto un giro.</summary>
+        void SampleLapSummary()
+        {
+            lock (lapSum)
+            {
+                lapSum["Pos"] = "P2"; lapSum["PosTesto"] = "+1 QUESTO GIRO"; lapSum["PosColore"] = "#FF00E676";
+                lapSum["Titolo"] = "GIRO 14"; lapSum["Tempo"] = "2:03.355"; lapSum["Ultimo"] = "+0.233"; lapSum["UltimoColore"] = "#FFFFD600";
+                lapSum["Delta"] = "+0.233"; lapSum["DeltaColore"] = "#FFFFD600";
+                lapSum["S1_Colore"] = "#FF00E676"; lapSum["S1_Delta"] = "-0.084"; lapSum["S1_Tempo"] = "41.102";
+                lapSum["S2_Colore"] = "#FFD500F9"; lapSum["S2_Delta"] = "-0.212"; lapSum["S2_Tempo"] = "39.874";
+                lapSum["S3_Colore"] = "#FFFFD600"; lapSum["S3_Delta"] = "+0.529"; lapSum["S3_Tempo"] = "42.379";
+            }
+        }
+
+        void ShowLapSummary(AlertSettings a)
+        {
+            alertTitle = ""; alertArrow = 0; alertTitleColor = null;
+            for (int i = 0; i < AlertSettings.MaxValues; i++) { alertV[i] = ""; alertL[i] = ""; }
+            alertN = 0;
+            alertVariant = a.Variant;
+            alertBg = WithOpacity(a.Background, a.Opacity);
+            alertFg = NormalizeColor(a.TextColor, "#FFFFFFFF");
+            alertTitleColor = alertFg;
+            alertDamage = false; alertStrategy = false; alertLapSum = true;
+            MarkActive();
+        }
+
         /// <summary>Strategia gara a lato: soste, finestra box, ratio, giri alla fine, litri, energia.</summary>
         void ShowStrategy(AlertSettings a)
         {
@@ -1653,7 +1748,7 @@ namespace FedeDashboard
             alertBg = WithOpacity(a.Background, a.Opacity);
             alertFg = NormalizeColor(a.TextColor, "#FFFFFFFF");
             alertTitleColor = alertFg;
-            alertDamage = false; alertStrategy = true;
+            alertDamage = false; alertStrategy = true; alertLapSum = false;
             MarkActive();
         }
 
@@ -2132,15 +2227,14 @@ namespace FedeDashboard
                 lapFromLine = true;
                 lapClean = !laneNow;
                 lapYellow = false;
-                if (lap.Enabled && settled) lapUntil = now.AddSeconds(Math.Max(0.5, lap.Seconds));
+                // riepilogo di fine giro: aspetta che il gioco dia il tempo del giro e del settore 3 (al massimo 3.5 s)
+                lapSumPending = settled;
+                lapSumPendingUntil = now.AddSeconds(3.5);
+                lapSumCompleted = (int)(double.IsNaN(rawLaps) ? lapNo - 1 : lapNo);
                 // strategia: ad ogni giro in gara, subito dopo l'avviso di fine giro
                 var sa = Alert("Strategy");
                 string stOn; lock (strat) strat.TryGetValue("Attiva", out stOn);
-                if (sa.Enabled && !sa.NoAutoLap && settled && stOn == "1")
-                {
-                    stratFrom = lap.Enabled ? now.AddSeconds(Math.Max(0.5, lap.Seconds)) : now;
-                    stratUntil = stratFrom.AddSeconds(Math.Max(0.5, sa.Seconds));
-                }
+                stratAfterLap = sa.Enabled && !sa.NoAutoLap && settled && stOn == "1";
             }
             else if (lapNo != lastLapNumber)
             {
@@ -2186,11 +2280,28 @@ namespace FedeDashboard
             string flag = CurrentFlag(now, flg.Seconds);
             currentFlag = running ? flag : "";
 
+            if (lapSumPending && (sectors.SummaryCount != lapSumSeen || now > lapSumPendingUntil || !sectors.Available))
+            {
+                lapSumPending = false;
+                lapSumSeen = sectors.SummaryCount;
+                try { BuildLapSummary(); } catch (Exception ex) { FedeLog.Error("riepilogo giro", ex); }
+                var lp = Alert("Lap");
+                lapUntil = lp.Enabled ? now.AddSeconds(Math.Max(0.5, lp.Seconds)) : now;
+                if (stratAfterLap)
+                {
+                    var sa2 = Alert("Strategy");
+                    stratFrom = lapUntil;
+                    stratUntil = stratFrom.AddSeconds(Math.Max(0.5, sa2.Seconds));
+                    stratAfterLap = false;
+                }
+            }
+
             if (now < testUntil)
             {
                 if (testKind == "Damage") ShowDamage(dmg);
+                else if (testKind == "Lap") { if (lapSum.Count == 0) SampleLapSummary(); ShowLapSummary(Alert("Lap")); }
                 else if (testKind == "Strategy") ShowStrategy(Alert("Strategy"));
-                else if (testKind == "Flag") { if (flg.FlagAsPopup) ShowFlag(flg, "Yellow"); else { alertActive = false; alertDamage = false; alertStrategy = false; } }
+                else if (testKind == "Flag") { if (flg.FlagAsPopup) ShowFlag(flg, "Yellow"); else { alertActive = false; alertDamage = false; alertStrategy = false; alertLapSum = false; } }
                 else
                 {
                     if (testKind == "Change") changeDir = (now.Second % 2 == 0) ? 1 : -1;   // prova: su e giu' alternati
@@ -2201,9 +2312,9 @@ namespace FedeDashboard
             else if (now < damageUntil) ShowDamage(dmg);
             else if (flg.Enabled && flg.FlagAsPopup && flag.Length > 0 && running) ShowFlag(flg, flag);
             else if (now < changeUntil) ShowAlert(chg, changeId, null);
-            else if (now < lapUntil) ShowAlert(lap, null, null);
+            else if (now < lapUntil) ShowLapSummary(lap);
             else if (now >= stratFrom && now < stratUntil) ShowStrategy(Alert("Strategy"));
-            else { alertActive = false; alertDamage = false; alertStrategy = false; }
+            else { alertActive = false; alertDamage = false; alertStrategy = false; alertLapSum = false; }
             // bandiera nel riquadro in alto a destra
             string bf = (now < testUntil && testKind == "Flag") ? "Yellow" : (running ? flag : "");
             if (flg.Enabled && !flg.FlagAsPopup && bf.Length > 0)
@@ -2250,7 +2361,7 @@ namespace FedeDashboard
             alertBg = WithOpacity(a.Background, a.Opacity);
             alertFg = NormalizeColor(a.TextColor, "#FFFFFFFF");
             if (alertTitleColor == null) alertTitleColor = alertFg;
-            alertDamage = false; alertStrategy = false;
+            alertDamage = false; alertStrategy = false; alertLapSum = false;
             MarkActive();
         }
 
