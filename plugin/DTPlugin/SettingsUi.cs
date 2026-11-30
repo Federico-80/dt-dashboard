@@ -1168,6 +1168,10 @@ namespace FedeDashboard
         }
 
         /// <summary>Menu sul riquadro cliccato: categorie con le schede (o le barre), la scheda attuale spuntata.</summary>
+        /// <summary>
+        /// Clic su un riquadro: finestra sopra l'anteprima con la ricerca gia' pronta e le schede divise per categoria
+        /// (bottoni che vanno a capo). Un clic mette la scheda; Invio prende la prima trovata; Esc o la X chiudono.
+        /// </summary>
         void OpenSlotMenu(string kind, int index)
         {
             try
@@ -1175,44 +1179,95 @@ namespace FedeDashboard
                 bool bar = IsBar(kind);
                 int current = GetSlot(kind, index);
                 string[] names = bar ? Catalog.Bars : Catalog.Cards;
-                dynamic menu = Wpf.Xaml("<ContextMenu {NS} MaxHeight='560'/>");
-                dynamic head = Wpf.Xaml("<MenuItem {NS} IsEnabled='False' FontWeight='Bold'/>");
-                head.Header = Tag(kind, index) + " · " + AreaName(kind);
-                menu.Items.Add(head);
-                dynamic clear = Wpf.Xaml("<MenuItem {NS}/>");
-                clear.Header = kind == "D" ? "Torna al delta" : "Svuota riquadro";
-                Wpf.On((object)clear, "Click", (s, e) => { SetSlot(kind, index, 0); Changed(); });
-                menu.Items.Add(clear);
-                menu.Items.Add(Wpf.Xaml("<Separator {NS}/>"));
-                Func<int, object> item = v =>
+                dynamic popup = Wpf.Xaml("<Popup {NS} StaysOpen='False' AllowsTransparency='True' Placement='Center' PopupAnimation='Fade'/>");
+                dynamic box = Wpf.Xaml(
+                    "<Border {NS} Width='600' Height='480' Background='#FF1B1B1B' BorderBrush='#FF3A3A3A' BorderThickness='1' CornerRadius='10' Padding='14'>" +
+                    "<DockPanel>" +
+                    "<Grid DockPanel.Dock='Top'>" +
+                    "<TextBlock x:Name='T' FontWeight='Bold' FontSize='14' Foreground='White' VerticalAlignment='Center' Margin='0,0,40,0' TextTrimming='CharacterEllipsis'/>" +
+                    "<Button x:Name='X' Content='✕' HorizontalAlignment='Right' Width='30' Height='28' FontSize='14' Background='Transparent' Foreground='#FFBDBDBD' BorderThickness='0' Cursor='Hand' ToolTip='Chiudi (Esc)'/>" +
+                    "</Grid>" +
+                    "<Grid DockPanel.Dock='Top' Margin='0,10,0,10'>" +
+                    "<TextBox x:Name='Q' Padding='8,6' FontSize='13' Background='#FF101010' Foreground='White' BorderBrush='" + Accent + "' BorderThickness='1.5' CaretBrush='White'/>" +
+                    "<TextBlock x:Name='H' Text='Cerca una scheda…' IsHitTestVisible='False' Margin='11,0,0,0' VerticalAlignment='Center' FontSize='13' Foreground='#FF7A7A7A'/>" +
+                    "</Grid>" +
+                    "<ScrollViewer VerticalScrollBarVisibility='Auto'><StackPanel x:Name='L'/></ScrollViewer>" +
+                    "</DockPanel></Border>");
+                dynamic title = box.FindName("T"), close = box.FindName("X"), q = box.FindName("Q"), hint = box.FindName("H"), list = box.FindName("L");
+                title.Text = Tag(kind, index) + " · " + AreaName(kind);
+                popup.Child = box;
+                popup.PlacementTarget = preview;
+                int first = -1;
+                Action<int> pick = v => { popup.IsOpen = false; SetSlot(kind, index, v); Changed(); };
+                Func<string, int, bool, object> chip = (label, v, sel) =>
                 {
-                    dynamic mi = Wpf.Xaml("<MenuItem {NS}/>");
-                    mi.Header = names[v];
-                    mi.IsChecked = v == current;
-                    Wpf.On((object)mi, "Click", (s, e) => { SetSlot(kind, index, v); Changed(); });
-                    return mi;
+                    dynamic b = Wpf.Xaml("<Button {NS} Margin='0,0,6,6' Padding='10,5' FontSize='12.5' Cursor='Hand' BorderThickness='1' " +
+                        (sel ? "Background='" + Accent + "' BorderBrush='" + Accent + "' Foreground='White' FontWeight='Bold'"
+                             : "Background='#FF2A2A2A' BorderBrush='#FF3C3C3C' Foreground='#FFE8E8E8'") + "/>");
+                    b.Content = label;
+                    Wpf.On((object)b, "Click", (s, e) => pick(v));
+                    return b;
                 };
-                if (bar)
+                Action<string> fill = text =>
                 {
-                    for (int v = 1; v < names.Length; v++) menu.Items.Add((dynamic)item(v));
-                }
-                else
-                {
-                    for (int c = 0; c < Catalog.Categories.Length; c++)
+                    list.Children.Clear();
+                    first = -1;
+                    string f = (text ?? "").Trim().ToLowerInvariant();
+                    hint.Visibility = Wpf.Visibility(f.Length == 0);
+                    if (f.Length == 0)
                     {
-                        dynamic sub = Wpf.Xaml("<MenuItem {NS}/>");
-                        sub.Header = Catalog.Categories[c];
-                        bool has = false;
-                        foreach (var v in Catalog.CategoryCards[c]) { if (v == current) has = true; sub.Items.Add((dynamic)item(v)); }
-                        if (has) sub.FontWeight = Wpf.Xaml("<TextBlock {NS} FontWeight='Bold'/>").FontWeight;
-                        menu.Items.Add(sub);
+                        dynamic wr0 = Wpf.Xaml("<WrapPanel {NS} Margin='0,0,0,8'/>");
+                        wr0.Children.Add((dynamic)chip(kind == "D" ? "Torna al delta" : "Svuota riquadro", 0, current == 0));
+                        list.Children.Add(wr0);
                     }
-                }
-                menu.PlacementTarget = preview;
-                menu.Placement = (dynamic)Enum.Parse(Wpf.T("System.Windows.Controls.Primitives.PlacementMode"), "MousePoint");
-                menu.IsOpen = true;
+                    var groups = new List<KeyValuePair<string, int[]>>();
+                    if (bar)
+                    {
+                        var all = new List<int>();
+                        for (int v = 1; v < names.Length; v++) all.Add(v);
+                        groups.Add(new KeyValuePair<string, int[]>("Barre", all.ToArray()));
+                    }
+                    else
+                        for (int c = 0; c < Catalog.Categories.Length; c++)
+                            groups.Add(new KeyValuePair<string, int[]>(Catalog.Categories[c], Catalog.CategoryCards[c]));
+                    foreach (var g in groups)
+                    {
+                        dynamic wr = Wpf.Xaml("<WrapPanel {NS}/>");
+                        int n = 0;
+                        foreach (var v in g.Value)
+                        {
+                            if (v <= 0 || v >= names.Length) continue;
+                            if (f.Length > 0 && !names[v].ToLowerInvariant().Contains(f) && !g.Key.ToLowerInvariant().Contains(f)) continue;
+                            if (first < 0) first = v;
+                            wr.Children.Add((dynamic)chip(names[v], v, v == current));
+                            n++;
+                        }
+                        if (n == 0) continue;
+                        list.Children.Add(Wpf.Xaml("<TextBlock {NS} Text='" + Wpf.Esc(g.Key.ToUpperInvariant()) + "' FontSize='11' FontWeight='Bold' Foreground='#FF8A8A8A' Margin='0,6,0,6'/>"));
+                        list.Children.Add(wr);
+                    }
+                    if (first < 0 && f.Length > 0)
+                        list.Children.Add(Wpf.Xaml("<TextBlock {NS} Text='Nessuna scheda trovata' Foreground='#FF8A8A8A' Margin='0,8,0,0'/>"));
+                };
+                fill("");
+                Wpf.On((object)q, "TextChanged", (s, e) => fill((string)q.Text));
+                Wpf.On((object)q, "KeyDown", (s, e) =>
+                {
+                    dynamic ke = e;
+                    string key = ke.Key.ToString();
+                    if (key == "Escape") { popup.IsOpen = false; ke.Handled = true; }
+                    else if (key == "Return" || key == "Enter") { if (first >= 0) pick(first); ke.Handled = true; }
+                });
+                Wpf.On((object)box, "PreviewKeyDown", (s, e) =>
+                {
+                    dynamic ke = e;
+                    if (ke.Key.ToString() == "Escape") { popup.IsOpen = false; ke.Handled = true; }
+                });
+                Wpf.On((object)close, "Click", (s, e) => { popup.IsOpen = false; });
+                popup.IsOpen = true;
+                root.Dispatcher.BeginInvoke(new Action(() => { try { q.Focus(); } catch { } }));
             }
-            catch (Exception ex) { FedeLog.Error("menu del riquadro", ex); }
+            catch (Exception ex) { FedeLog.Error("finestra del riquadro", ex); }
         }
 
         static void StartDrag(object source, string data)
