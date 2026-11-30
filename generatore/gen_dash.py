@@ -1323,7 +1323,11 @@ def tyres3_items(ix, iy, iw, ih):
         th = clamp(bh_ * 0.17, 10, 26)                 # titolo
         tfs = fit(bw_ * 0.6, th, 7, 0.85)
         items.append(text("Gomma %s titolo" % k, x0, y0 + pad * 0.6, bw_, th, None, TITLE_SAMPLE[k], tfs, GREY, weight="Bold",
-                          bindings={"Text": js(comp_js % (k, k))}))
+                          bindings={"Text": js(comp_js % (k, k)), "TextColor": js(
+                              "var m = $prop('DTPlugin.Gomma_%s_Mescola');\r\n"
+                              "var c = {'S': '#FFFF1744', 'M': '#FFFFD600', 'H': '#FFA0A0A0', 'W': '#FF40C4FF', 'I': '#FF00E676'}[m];\r\n"
+                              "return c ? c : '#FFBDBDBD';" % k)}))
+        items[-1]["_pv"]["color"] = {"M": "#FFFFD600", "S": "#FFFF1744"}["M" if k[0] == "F" else "S"]
         top = y0 + pad * 0.6 + th
         bot = y0 + bh_ - pad
         hh = bot - top
