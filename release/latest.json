@@ -1,5 +1,5 @@
 {
-  "version": "2.35",
-  "notes": "2.35: strategia come Mulsanne: giri alla fine col giro in corso, litri/energia da aggiungere (OK se basta), niente giro in piu' di margine",
-  "date": "2026-10-25"
+  "version": "2.36",
+  "notes": "2.36: nuova scheda gomme (riquadro per ruota, temperatura grande, mescola colorata), avviso fine giro con posizione/tempo/delta/settori, finestra box con un solo giro, scelta schede con ricerca e categorie",
+  "date": "2026-11-30"
 }
