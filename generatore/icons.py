@@ -139,6 +139,15 @@ def ico_brake(d, u, c):
     d.arc([cx - 46 * u, cy - 46 * u, cx + 46 * u, cy + 46 * u], start=-80, end=10, fill=c, width=int(12 * u))
 
 
+def ico_pressure(d, u, c):
+    """Pressione: manometro (arco con lancetta)."""
+    w = int(7 * u)
+    d.arc([12 * u, 16 * u, 84 * u, 88 * u], start=150, end=390, fill=c, width=w)
+    cx, cy = 48 * u, 52 * u
+    d.line([cx, cy, cx + 22 * u, cy - 20 * u], fill=c, width=int(7 * u))
+    d.ellipse([cx - 8 * u, cy - 8 * u, cx + 8 * u, cy + 8 * u], fill=c)
+
+
 def ico_oil(d, u, c):
     w = int(6 * u)
     d.polygon([(22 * u, 44 * u), (66 * u, 44 * u), (82 * u, 34 * u), (88 * u, 40 * u), (70 * u, 70 * u), (22 * u, 70 * u)], outline=c, width=w)
@@ -238,7 +247,7 @@ def _build():
         "dt-tergi-off": wipers(GREY), "dt-tergi-on": wipers(ON["tergi"]),
         "dt-motore-off": engine(GREY), "dt-motore-acc": engine(ON["motore-acc"]), "dt-motore-on": engine(ON["motore"]),
         "dt-ico-pista": _ico(ico_track), "dt-ico-aria": _ico(ico_air), "dt-ico-bagnato": _ico(ico_wet),
-        "dt-ico-pioggia": _ico(ico_rain), "dt-ico-acqua": _ico(ico_water), "dt-ico-olio": _ico(ico_oil), "dt-ico-freno": _ico(ico_brake),
+        "dt-ico-pioggia": _ico(ico_rain), "dt-ico-acqua": _ico(ico_water), "dt-ico-olio": _ico(ico_oil), "dt-ico-freno": _ico(ico_brake), "dt-ico-pressione": _ico(ico_pressure),
         "dt-bandiera-off": flag(GREY), "dt-bandiera-nera": flag("#FF000000"), "dt-bandiera-bianca": flag("#FFFFFFFF"),
         "dt-freccia-su": arrow(True), "dt-freccia-giu": arrow(False),
         "dt-cambio-su": change_arrow(True), "dt-cambio-giu": change_arrow(False),

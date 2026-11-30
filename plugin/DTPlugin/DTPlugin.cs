@@ -1882,9 +1882,8 @@ namespace FedeDashboard
             else if (lap == closeLap - 1) { win = "BOX PROSSIMO GIRO"; wcol = "#FF2E7D32"; }
             else if (closeLap <= lap) { win = "BOX ORA!"; wcol = "#FFD50000"; }
             else if (inLane) { win = "IN CORSIA BOX"; wcol = "#FF1565C0"; }
-            else if (lap >= openLap) { win = "CHIUDE GIRO " + closeLap; wcol = "#FF2E7D32"; }
-            else if (stops > 1 || openLap >= closeLap) { win = "BOX GIRO " + closeLap; wcol = "#FFD50000"; }
-            else { win = "GIRO " + openLap + " - GIRO " + closeLap; wcol = "#FFD50000"; }
+            // un solo valore: il giro in cui fermarti per il carburante (l'ultimo che riesci a finire); verde se sei gia' nella finestra
+            else { win = "GIRO " + closeLap; wcol = lap >= openLap ? "#FF2E7D32" : "#FFD50000"; }
 
             d["Soste"] = stops.ToString(CultureInfo.InvariantCulture);
             d["Finestra"] = win;

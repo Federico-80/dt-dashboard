@@ -664,7 +664,7 @@ def gaps_items(card, w, h):
     return it
 
 
-STRAT_COLS = [("SOSTE", "Soste", 0.8, "1"), ("FINESTRA", "Finestra", 2.6, "GIRO 7 - GIRO 27"), ("RATIO", "Ratio", 0.9, "0.73"),
+STRAT_COLS = [("SOSTE", "Soste", 0.8, "1"), ("BOX", "Finestra", 2.6, "GIRO 27"), ("RATIO", "Ratio", 0.9, "0.73"),
               ("GIRI ALLA FINE", "Giri", 1.25, "36.3"), ("LITRI NECESSARI", "Litri", 1.3, "42 l"), ("ENERGIA NECESSARIA", "EnergiaNec", 1.45, "61 %")]
 
 
@@ -1301,73 +1301,65 @@ def tyre_state_overlay(k, x, y, w, h):
 
 
 def tyres3_items(ix, iy, iw, ih):
-    """Gomme "tutto in uno" (2x2 separati da una croce): temperatura grande, accanto al disegno del battistrada
-    (3 strisce colorate) pressione e usura verso l'esterno, temperatura freno verso l'interno; mescola al centro."""
+    """Gomme "tutto in uno": 4 riquadri (uno per ruota). In alto ruota e mescola (es. "FL MED"),
+    a sinistra temperatura grande e sotto pressione (manometro) e temperatura freno (disco),
+    verso il centro della macchina il disegno della gomma: fascia centrale e spalle colorate con la temperatura
+    della superficie, e l'usura in un'etichetta al centro."""
     if iw / max(ih, 1) > 2.8 or ih / max(iw, 1) > 2.8:
         return tyres2_items(ix, iy, iw, ih)
     items = []
-    cw, rh = iw / 2.0, ih / 2.0
-    cx, cy = ix + cw, iy + rh
-    line = "#FF4A4A4A"
-    items.append(rect("Croce verticale", cx - 1, iy + 2, 2, ih - 4, bg=line))
-    items.append(rect("Croce orizzontale", ix + 2, cy - 1, iw - 4, 2, bg=line))
-    ph = clamp(rh * 0.17, 12, 24)                      # pastiglia della mescola al centro
-    gap = ph / 2 + 3
-    pfs_all, sfs_all = [], []
+    g = 6
+    bw_, bh_ = (iw - g) / 2.0, (ih - g) / 2.0
+    comp_js = ("var m = $prop('DTPlugin.Gomma_%s_Mescola');\r\n"
+               "var n = {'S': 'SOFT', 'M': 'MED', 'H': 'HARD', 'W': 'WET', 'I': 'INT'}[m];\r\n"
+               "return '%s' + (n ? ' ' + n : (m ? ' ' + m : ''));")
+    TITLE_SAMPLE = {"FL": "FL MED", "FR": "FR MED", "RL": "RL SOFT", "RR": "RR SOFT"}
     for i, (k, prop, it) in enumerate(WHEELS):
         r, c = divmod(i, 2)
-        x0, y0 = ix + c * cw, iy + r * rh
-        left = k in ("FL", "RL")
-        front = r == 0
-        # zona dettagli (striscia + numeri piccoli) vicino alla croce, pressione verso il bordo
-        dh = rh * 0.50
-        if front:
-            dy = cy - gap - dh
-            py, pH = y0 + 2, dy - y0 - 2
-        else:
-            dy = cy + gap
-            py, pH = dy + dh, y0 + rh - (dy + dh) - 2
-        pfs = fit(cw - 30, pH, 4, 0.8, 0.58)
-        items.append(text("Gomma %s temp" % k, x0 + 4, py, cw - 8, pH, ch_val("TyreT" + k), CH["TyreT" + k][7], pfs, WHITE, weight="Black"))
-        # battistrada: 3 strisce
-        tw = clamp(cw * 0.21, 16, 40)               # gomma larga: 3 fasce con un piccolo spazio
-        th = dh * 0.92
-        tx = x0 + (cw - tw) / 2
-        ty = dy + (dh - th) / 2
-        gp = 3 if tw >= 24 else 2
-        stw = (tw - 2 * gp) / 3.0
-        for j in range(3):
-            rr = 5 if j != 1 else 2
-            items.append(rect("Gomma %s striscia %d" % (k, j + 1), tx + j * (stw + gp), ty, stw, th, bg=GREEN, radius=rr,
-                              bindings={"BackgroundColor": js("var c = $prop('DTPlugin.Strisce_%s_%d');\r\nreturn c ? c : '#FF3A3A3A';" % (k, j + 1))}))
-            items[-1]["_pv"]["bg"] = TYRE_SAMPLE_COL[k]
-        sw = (cw - tw) / 2 - 8                         # spazio ai lati della striscia
-        sfs = int(fit(sw - 2, dh * 0.5, 5, 0.9, 0.62) * 0.95)
-        ox = x0 + 4 if left else tx + tw + 4           # lato esterno della macchina
-        nx = tx + tw + 4 if left else x0 + 4           # lato interno
-        oha, nha = (2, 0) if left else (0, 2)          # tutto allineato verso la striscia
-        items.append(text("Gomma %s pressione" % k, ox, dy, sw, dh / 2, ch_val("TyreP" + k), CH["TyreP" + k][7], sfs, WHITE, weight="Bold", ha=oha, va=2))
-        wfs = min(int(sfs * 1.35), int(fit(sw - 2, dh * 0.52, 3.6, 1.0, 0.58)))   # percentuale piu' grande
-        items.append(text("Gomma %s usura" % k, ox, dy + dh / 2, sw, dh / 2, ch_val("TyreW" + k), CH["TyreW" + k][7], wfs, WHITE, weight="Bold", ha=oha, va=0))
-        # temperatura freno: icona del freno sopra, numero sotto (come pressione/usura dall'altra parte)
-        bfs = min(int(sfs * 1.35), int(fit(sw - 2, dh * 0.55, 4, 1.0, 0.58)))   # temperatura freno piu' grande
-        isz = min(dh * 0.4, sfs * 1.15)
-        ix_ = nx + 2 if left else nx + sw - isz - 2
-        items.append(image("Gomma %s icona freno" % k, ix_, dy + dh / 2 - isz - 2, isz, isz, "dt-ico-freno"))
-        items.append(text("Gomma %s freno" % k, nx, dy + dh / 2 - 2, sw, dh / 2 + 4, ch_val("BrakeT" + k), CH["BrakeT" + k][7], bfs, WHITE, weight="Bold", ha=nha, va=0))
-    # mescola al centro della croce
-    pw = clamp(iw * 0.36, 50, 150)
-    pfs = clamp(int(ph * 0.66), 8, 16)
-    pill = [rect("Mescola nome fondo", cx - pw / 2, cy - ph / 2, pw, ph, bg="#FFFF1744", radius=int(ph // 2),
-                 bindings={"BackgroundColor": js("var c = $prop('DTPlugin.Gomme_MescolaSfondo');\r\nreturn c ? c : '#FF5A5A5A';")}),
-            text("Mescola nome", cx - pw / 2, cy - ph / 2, pw, ph, "[DTPlugin.Gomme_MescolaNome]", "SOFT", pfs, WHITE, weight="Black",
-                 bindings={"TextColor": js("var c = $prop('DTPlugin.Gomme_MescolaTesto');\r\nreturn c ? c : '#FFFFFFFF';")})]
-    lay = layer("Mescola nome", pill)
-    lay["Bindings"] = {"Visible": js("var m = $prop('DTPlugin.Gomme_MescolaNome');\r\nreturn m != null && m !== '';")}
-    items.append(lay)
-    for i, (k, prop, it) in enumerate(WHEELS):
-        r, c = divmod(i, 2)
-        items.append(tyre_state_overlay(k, ix + c * cw + 2, iy + r * rh + 2, cw - 4, rh - 4))
+        x0, y0 = ix + c * (bw_ + g), iy + r * (bh_ + g)
+        left = c == 0                                  # gomme di sinistra: disegno a destra (verso il centro)
+        items.append(rect("Gomma %s riquadro" % k, x0, y0, bw_, bh_, bg="#00000000", border="#FFD8D8D8", bw=2, radius=8))
+        pad = clamp(bh_ * 0.06, 3, 10)
+        th = clamp(bh_ * 0.17, 10, 26)                 # titolo
+        tfs = fit(bw_ * 0.6, th, 7, 0.85)
+        items.append(text("Gomma %s titolo" % k, x0, y0 + pad * 0.6, bw_, th, None, TITLE_SAMPLE[k], tfs, GREY, weight="Bold",
+                          bindings={"Text": js(comp_js % (k, k))}))
+        top = y0 + pad * 0.6 + th
+        bot = y0 + bh_ - pad
+        hh = bot - top
+        # disegno della gomma
+        gw = clamp(bw_ * 0.30, 18, 70)
+        gh = hh * 0.92
+        gx = x0 + bw_ - pad - gw if left else x0 + pad
+        gy = top + (hh - gh) / 2
+        sh = max(3, gw * 0.16)                         # spalle
+        cols = [js("var c = $prop('DTPlugin.Strisce_%s_%d');\r\nreturn c ? c : '#FF3A3A3A';" % (k, j)) for j in (1, 2, 3)]
+        sample = TYRE_SAMPLE_COL[k]
+        for j, (xx, ww) in enumerate(((gx, sh), (gx + sh + 2, gw - 2 * sh - 4), (gx + gw - sh, sh))):
+            rr = rect("Gomma %s fascia %d" % (k, j + 1), xx, gy, ww, gh, bg=sample, radius=int(min(6, ww / 2)),
+                      bindings={"BackgroundColor": cols[j]})
+            rr["_pv"]["bg"] = sample
+            items.append(rr)
+        # usura al centro del disegno
+        lw_, lh_ = gw * 0.86, clamp(gh * 0.24, 12, 28)
+        items.append(rect("Gomma %s usura fondo" % k, gx + (gw - lw_) / 2, gy + (gh - lh_) / 2, lw_, lh_, bg="#F0000000", radius=int(lh_ / 3)))
+        items.append(text("Gomma %s usura" % k, gx + (gw - lw_) / 2, gy + (gh - lh_) / 2, lw_, lh_, ch_val("TyreW" + k), CH["TyreW" + k][7],
+                          fit(lw_ - 4, lh_, 4, 0.78), WHITE, weight="Bold", bindings={"TextColor": js("return '#FFFFFFFF';")}))
+        # colonna dei numeri
+        nx = x0 + pad if left else gx + gw + pad
+        nw = bw_ - gw - 3 * pad
+        big_h = hh * 0.50
+        bfs = fit(nw, big_h, 4, 0.92, 0.6)
+        items.append(text("Gomma %s temp" % k, nx, top, nw, big_h, ch_val("TyreT" + k), CH["TyreT" + k][7], bfs, WHITE, weight="Black", ha=0))
+        lh = (hh - big_h) / 2.0
+        sfs = fit(nw - lh, lh, 5, 0.78, 0.6)
+        isz = min(lh * 0.78, sfs * 1.05)
+        for n, (chn, ico) in enumerate((("TyreP" + k, "dt-ico-pressione"), ("BrakeT" + k, "dt-ico-freno"))):
+            ly = top + big_h + n * lh
+            items.append(image("Gomma %s icona %d" % (k, n + 1), nx, ly + (lh - isz) / 2, isz, isz, ico))
+            items.append(text("Gomma %s %s" % (k, "pressione" if n == 0 else "freno"), nx + isz + 4, ly, nw - isz - 4, lh, ch_val(chn), CH[chn][7],
+                              sfs, WHITE, weight="Bold", ha=0))
+        items.append(tyre_state_overlay(k, x0 + 2, y0 + 2, bw_ - 4, bh_ - 4))
     return items
 
 
