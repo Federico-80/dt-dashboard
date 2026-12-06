@@ -264,8 +264,12 @@ def gauge_items(card, w, h, items_ref=None):
     r = int(min(8, bh_ / 4))
     it.append(rect("Barra fondo", bx, by, bw_, bh_, bg="#FF1A1A1A", radius=r))
     pv = "Math.max(0, Math.min(100, $prop('DTPlugin.%s_Valore')))" % pc
-    it.append(rect("Barra", bx, by, bw_ * 0.74, bh_, bg=card["fill"], radius=r, bindings={"Width": js("return %s * %d / 100;" % (pv, bw_))},
-                   pv=dict(hfrac=0.74)))
+    bb = {"Width": js("return %s * %d / 100;" % (pv, bw_))}
+    if card.get("fill_ch"):
+        # barra colorata come lo stato (es. push to pass: verde attivo, arancio attesa, rosso finito)
+        bb["BackgroundColor"] = js("var c = $prop('DTPlugin.%s_Colore');\r\nreturn (c && c !== '#FFFFFFFF') ? c : '%s';" % (card["fill_ch"], card["fill"]))
+    it.append(rect("Barra", bx, by, bw_ * (0.83 if card.get("sub") else 0.74), bh_, bg=card["fill"], radius=r, bindings=bb,
+                   pv=dict(hfrac=0.83 if card.get("sub") else 0.74)))
     # al centro in grande i giri che puoi ancora fare, sotto tra parentesi la percentuale
     gtxt = "var g = fd('%s');\r\nreturn (g && g !== '') ? g : '-';" % lp
     ptxt = "var t = fd('%s');\r\nif (!t || t === '-') { return '(-)'; }\r\nt = '' + t; if (t.indexOf('%%') < 0) { t = t + '%%'; }\r\nreturn '(' + t + ')';" % pc
@@ -274,6 +278,12 @@ def gauge_items(card, w, h, items_ref=None):
     it.append(text("Giri", bx, by, bw_, gh_ + 2, None, CH[lp][7], vfs, WHITE, va=2, bindings={"Text": js(gtxt),
                    "TextColor": js("var c = $prop('DTPlugin.%s_Colore');\r\nreturn c ? c : '#FFFFFFFF';" % lp)}))
     qfs = clamp(int(min((bh_ - gh_) * 0.85, (bw_ - 8) / (7 * 0.56))), 8, 40)
+    if card.get("sub"):
+        sb = card["sub"]
+        qfs = clamp(int(min((bh_ - gh_) * 0.85, (bw_ - 8) / (CH[sb][6] * 0.62))), 8, 40)
+        it.append(text("Stato", bx, by + gh_, bw_, bh_ - gh_, None, CH[sb][7], qfs, WHITE, va=0, weight="Bold",
+                       bindings={"Text": js("var t = fd('%s');\r\nreturn (t && t !== '') ? t : '-';" % sb)}))
+        return it
     it.append(text("Percentuale", bx, by + gh_, bw_, bh_ - gh_, None, "(" + CH[pc][7].replace("%", "") + "%)", qfs, WHITE, va=0, weight="Medium",
                    bindings={"Text": js(ptxt)}))
     return it

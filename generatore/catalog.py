@@ -106,6 +106,9 @@ CHANNELS += [
     ("TyreWearLap", "USURA / GIRO",    "@usura_giro",   "num",    1, "%", 5, "1.8%"),
     ("TyreLaps",    "GIRI GOMME",      "@giri_gomme",   "num",    0, "",  3, "24"),
     ("PitRejoin",   "DOPO IL BOX",     "@pos_dopo_box", "text",   0, "",  4, "P7"),
+    ("P2P",         "PUSH TO PASS",    "@p2p",          "num",    1, "s", 5, "12.4s"),
+    ("P2PPct",      "P2P %",           "@p2p_pct",      "num",    0, "%", 4, "83%"),
+    ("P2PState",    "STATO P2P",       "@p2p_stato",    "text",   0, "",  6, "PRONTO"),
 ]
 for i in range(1, 7):
     CHANNELS.append(("Custom%d" % i, "PERS. %d" % i, "", "num", 1, "", 6, "-"))
@@ -216,6 +219,9 @@ CARDS += [
     single("Giri che durano le gomme", "TyreLaps"),
     group("Gomme (usura e durata)", "GOMME", [("TyreWearLap", WHITE), ("TyreLaps", WHITE)]),
     single("Posizione dopo il box", "PitRejoin"),
+    dict(name="Push to pass (BTCC rF2)", kind="gauge", title="PUSH TO PASS", ch="P2P", laps="P2P", pct="P2PPct", sub="P2PState",
+         fill="#FF00838F", fill_ch="P2P", color=FRAME),
+    single("Push to pass (secondi)", "P2P", CYAN),
 ]
 
 CARD_INDEX = {c["name"]: i for i, c in enumerate(CARDS)}
@@ -233,7 +239,7 @@ CATEGORIES = [
     ("Carburante ed energia", ["Carburante", "Carburante (litri)", "Carburante (giri)", "Consumo medio", "Energia virtuale (VE)", "Energia virtuale (completa)", "Giri energia virtuale", "Consumo energia virtuale", "ERS / batteria", "Carburante (barra + giri)", "Energia virtuale (barra + giri)", "Strategia gara (soste, finestra, rifornimento)",
                                "Consumo stimato (in tempo reale)", "Consumo rispetto all'ultimo giro", "Energia stimata (in tempo reale)",
                                "Consumo per fare 1 giro in più", "Consumo per 1 sosta in meno", "Risparmio carburante", "Rifornimento impostato (menu box LMU)"]),
-    ("Comandi auto", ["Assetto (TC/ABS/BB/MAP)", "TC", "TC Cut", "TC Slip", "ABS", "Ripartizione freno (BB)", "Mappa motore"]),
+    ("Comandi auto", ["Push to pass (BTCC rF2)", "Push to pass (secondi)", "Assetto (TC/ABS/BB/MAP)", "TC", "TC Cut", "TC Slip", "ABS", "Ripartizione freno (BB)", "Mappa motore"]),
     ("Gomme e freni", ["Gomme (tutto in uno: temperatura, pressione, usura, freni)", "Gomme complete (temp. carcassa, pressione, freni)", "Gomme (pressione + temperatura)", "Gomme (temperature)", "Usura gomme", "Temperature freni", "Danni (schema auto)",
                         "Usura gomme per giro", "Giri che durano le gomme", "Gomme (usura e durata)"]),
     ("Sessione e gara", ["Sessione", "Posizione", "Giro", "Tempo rimasto", "Ora", "Distacchi", "Distacco avanti", "Distacco dietro", "Classifica generale", "Classifica di classe", "Stato auto (luci, bandiera, tergi, motore)"]),

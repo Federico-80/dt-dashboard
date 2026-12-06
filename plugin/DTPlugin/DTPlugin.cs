@@ -445,6 +445,7 @@ namespace FedeDashboard
             bridge.Attach("Lift_Testo", () => liftText);
             bridge.Attach("Lift_Progresso", () => liftP);
             bridge.Attach("Lift_Colore", () => liftColor);
+            bridge.Attach("P2P_Colore", () => p2pColor);
             for (int i = 0; i < 8; i++) { int zi = i; bridge.Attach("Danno_Z" + (zi + 1) + "_Livello", () => dent[zi]); }
             foreach (var key in new[] { "FL", "FR", "RL", "RR", "Aero" })
             {
@@ -1578,6 +1579,46 @@ namespace FedeDashboard
 
         // ------------------------------------------------ lift & coast (LMU)
         volatile bool liftOn;
+        // ---------------------------------------------------------------- push to pass (rF2 BTCC: 15 s di spinta ibrida a giro)
+        // rF2/LMU: mElectricBoostMotorState 0 = non disponibile, 1 = spento, 2 = spinta, 3 = ricarica.
+        // Il gioco non dice quanti secondi restano: li conto io (azzerati al passaggio sul traguardo).
+        const double P2PBudget = 15.0, P2PCooldown = 2.0;
+        double p2pUsed, p2pLap = -1, p2pSinceRelease = 99;
+        bool p2pSeen, p2pActive, p2pLogged;
+        volatile string p2pColor = "#FF9E9E9E";
+
+        void UpdateP2P(double lapNo, double dt)
+        {
+            double st = Num(Raw("CurrentPlayerTelemetry.mElectricBoostMotorState"));
+            if (double.IsNaN(st) || st <= 0) { p2pSeen = false; p2pActive = false; p2pColor = "#FF9E9E9E"; return; }
+            if (!p2pLogged)
+            {
+                p2pLogged = true;
+                FedeLog.Write("Push to pass: stato motore elettrico " + st.ToString(CultureInfo.InvariantCulture) + ", batteria " +
+                              Convert.ToString(Raw("CurrentPlayerTelemetry.mBatteryChargeFraction"), CultureInfo.InvariantCulture));
+            }
+            p2pSeen = true;
+            if (lapNo != p2pLap) { p2pLap = lapNo; p2pUsed = 0; }
+            bool act = st == 2;
+            if (act) { p2pUsed = Math.Min(P2PBudget, p2pUsed + dt); p2pSinceRelease = 0; }
+            else p2pSinceRelease = Math.Min(99, p2pSinceRelease + dt);
+            p2pActive = act;
+            double left = P2PBudget - p2pUsed;
+            p2pColor = act ? "#FF00E676" : (left <= 0.05 ? "#FFFF1744" : (p2pSinceRelease < P2PCooldown ? "#FFFF9100" : "#FFFFFFFF"));
+        }
+
+        object P2PValue(int what)
+        {
+            if (!p2pSeen) return null;
+            double left = Math.Max(0, P2PBudget - p2pUsed);
+            if (what == 0) return left;
+            if (what == 1) return left / P2PBudget * 100.0;
+            if (p2pActive) return "ATTIVO";
+            if (left <= 0.05) return "FINITO";
+            if (p2pSinceRelease < P2PCooldown) return "ATTESA";
+            return "PRONTO";
+        }
+
         volatile string liftText = "", liftColor = "#FF7B1FA2";
         double liftP, liftRate, liftLastP;
         DateTime liftLastT = DateTime.MinValue, liftHold = DateTime.MinValue;
@@ -2177,6 +2218,7 @@ namespace FedeDashboard
                 double dtl = lastAlertUpdate == DateTime.MinValue ? 0 : Math.Min(1, (now - lastAlertUpdate).TotalSeconds);
                 lastAlertUpdate = now;
                 TrackPitLane(now, laneNow, dtl);
+                UpdateP2P(lapNo, dtl);
             }
             if (lastLapNumber >= 0 && lapNo == lastLapNumber + 1)
             {
@@ -2746,6 +2788,9 @@ namespace FedeDashboard
                 case "@usura_giro": { double w = tyreWearPerLap; return double.IsNaN(w) ? null : (object)w; }
                 case "@giri_gomme": { double w = TyreLapsLeft(); return double.IsNaN(w) ? null : (object)w; }
                 case "@pos_dopo_box": return pitRejoinText;
+                case "@p2p": return P2PValue(0);
+                case "@p2p_pct": return P2PValue(1);
+                case "@p2p_stato": return P2PValue(2);
                 case "@carb_media": { if (fuelLaps.Count == 0) return null; double sm = 0; foreach (var x in fuelLaps) sm += x; return sm / fuelLaps.Count; }
                 case "@ve_media": { string vsrc; double a = VePerLap(out vsrc); return double.IsNaN(a) ? null : (object)a; }
                 case "@ve_giri": { string vsrc; double g = VeLapsLeft(out vsrc); return double.IsNaN(g) ? null : (object)g; }
