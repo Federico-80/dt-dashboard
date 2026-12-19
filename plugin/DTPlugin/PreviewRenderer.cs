@@ -288,7 +288,11 @@ namespace FedeDashboard
                 }
                 else if (nm == "Barra giri")
                 {
-                    if (p.ShowInputs || p.HideSideBars) continue;     // opzioni della pagina: barre ai lati della marcia
+                    if (p.HideSideBars) continue;     // opzioni della pagina: barre ai lati della marcia
+                }
+                else if (nm == "Giri motore" || nm == "Giri motore (con pedali)")
+                {
+                    if ((nm == "Giri motore") == (p.ShowInputs && !p.HideSideBars)) continue;
                 }
                 else if (nm == "Barre acceleratore e freno")
                 {

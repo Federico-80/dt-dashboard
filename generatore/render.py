@@ -56,7 +56,7 @@ def draw(dr, items, ox, oy, ctx, s, files):
         x, y, w, h = ox + it["Left"], oy + it["Top"], it["Width"], it["Height"]
         if k == "rect":
             if "vfrac" in pv:
-                nh = h * pv["vfrac"]; y, h = y + h - nh, nh
+                nh = h * pv["vfrac"]; y, h = (y, nh) if pv.get("top") else (y + h - nh, nh)
             if "hfrac" in pv:
                 w = w * pv["hfrac"]
             if w <= 0 or h <= 0:

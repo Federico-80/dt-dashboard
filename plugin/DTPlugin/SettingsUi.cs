@@ -171,8 +171,8 @@ namespace FedeDashboard
                 </StackPanel>
               </WrapPanel>
               <StackPanel Margin='0,4,0,0'>
-                <CheckBox x:Name='ChkInputs' Content='Ai lati della marcia: acceleratore e freno (invece della barra dei giri)'/>
-                <CheckBox x:Name='ChkNoBars' Content='Nascondi le barre ai lati della marcia' Margin='0,6,0,0'/>
+                <CheckBox x:Name='ChkInputs' Content='Sotto la marcia: barre di acceleratore e freno'/>
+                <CheckBox x:Name='ChkNoBars' Content='Nascondi le barre di giri e pedali nel riquadro della marcia' Margin='0,6,0,0'/>
               </StackPanel>
             </StackPanel>
             </StackPanel>

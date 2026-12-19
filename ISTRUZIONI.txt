@@ -178,8 +178,9 @@ DT LapBox (per la RaceSense LapBox 4"):
  Barre laterali: Giri motore, Gas, Freno, Frizione, Carburante, ERS.
  Sempre visibili al centro: delta, marcia (sfondo blu col limitatore, LAMPEGGIA ROSSO ai giri
  da cambiata / linea rossa), giri + barra, velocità.
- Sotto la marcia: barra dei giri oppure (opzione della pagina "Sotto la marcia: acceleratore e freno")
- due barre acceleratore (verde) e freno (rosso).
+ Ai lati della marcia: barre dei giri che salgono, sfumate dal bianco all'arancione scuro.
+ Opzione della pagina "Sotto la marcia: barre di acceleratore e freno": sotto i giri due barre
+ orizzontali, acceleratore (verde, sopra) e freno (rosso, sotto).
  Schede TC, TC Cut, TC Slip e ABS: il riquadro lampeggia veloce (azzurro TC, arancione ABS) quando interviene.
  Scheda "Danni (schema auto)" nella categoria Gomme e freni.
  Scheda "Strategia gara (soste, finestra, rifornimento)" (categoria Carburante ed energia), come la barra LMU di RBR32.

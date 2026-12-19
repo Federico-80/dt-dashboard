@@ -1626,29 +1626,51 @@ def center_items(fi, ci=0):
     it.append(text("Velocità", sx, sy, sw, sh2, ch_val("Speed"), CH["Speed"][7], int(sh2 * 0.88), WHITE, weight="Bold"))
     rty = sy + sh2
     rth = max(14, (y + h - 6) - rty)
-    # giri motore piu' grandi: in basso non ci sono piu' le barre
-    it.append(text("Giri", x, rty, w, rth, ch_val("Rpm"), CH["Rpm"][7], clamp(int(rth * 0.62), 12, 28), GREY, weight="Medium", va=0))
-    # barre verticali ai lati della marcia: giri (tutte e due) oppure acceleratore (sinistra) e freno (destra)
+    # giri motore sotto la velocita'; con l'opzione pedali sotto ci sono acceleratore (sopra) e freno (sotto) orizzontali
     BWD = 5
+    lx, rx = x + 8, x + w - 8 - BWD
+    pbh, pgap = 5, 3                                   # barre pedali: altezza e spazio
+    ped_h = 2 * pbh + pgap
+    rth_p = max(12, rth - ped_h - 4)
+    it.append(layer("Giri motore", [text("Giri", x, rty, w, rth, ch_val("Rpm"), CH["Rpm"][7], clamp(int(rth * 0.62), 12, 28), GREY, weight="Medium", va=0)],
+                    None, ("BarrePedali", 0), vis_js="return !($prop('DTPlugin.BarrePedali') === true && $prop('DTPlugin.BarreMarcia') !== false);"))
+    it.append(layer("Giri motore (con pedali)", [text("Giri con pedali", x, rty, w, rth_p, ch_val("Rpm"), CH["Rpm"][7], clamp(int(rth_p * 0.66), 11, 26), GREY,
+                                                     weight="Medium", va=0)],
+                    None, ("BarrePedali", 1), vis_js="return $prop('DTPlugin.BarrePedali') === true && $prop('DTPlugin.BarreMarcia') !== false;"))
+    # barre verticali ai lati della marcia: giri motore che salgono, sfumati dal bianco all'arancione scuro
     bt, bb = y + 12, y + h - 12
     BH = bb - bt
-    lx, rx = x + 8, x + w - 8 - BWD
-
-    def vbar(name, bx, val, col, frac, col_js=None):
-        b = {"Height": js("return %s * %d / 100;" % (val, BH)), "Top": js("return %d - %s * %d / 100;" % (bb, val, BH))}
-        if col_js:
-            b["BackgroundColor"] = js(col_js)
-        return [rect(name + " fondo", bx, bt, BWD, BH, bg=TRACK, radius=2),
-                rect(name, bx, bt, BWD, BH, bg=col, radius=2, bindings=b, pv=dict(vfrac=frac))]
     v = "Math.max(0, Math.min(100, $prop('DTPlugin.RpmPct_Valore')))"
-    rcol = "var p = $prop('DTPlugin.RpmPct_Valore');\r\nreturn p >= 97 ? '#FFFF1744' : (p >= 85 ? '#FFFFD600' : '#FF00E676');"
-    rpm_bar = vbar("Giri barra sinistra", lx, v, GREEN, 0.78, rcol) + vbar("Giri barra destra", rx, v, GREEN, 0.78, rcol)
-    it.append(layer("Barra giri", rpm_bar, None, ("BarrePedali", 0), vis_js="return $prop('DTPlugin.BarrePedali') !== true && $prop('DTPlugin.BarreMarcia') !== false;"))
-    # in alternativa (opzione della pagina): acceleratore (verde) a sinistra e freno (rosso) a destra
+    NSEG = 24
+    c0, c1 = (0xFF, 0xFF, 0xFF), (0xE6, 0x51, 0x00)  # bianco -> arancione scuro (in alto)
+
+    def grad_bar(name, bx):
+        out = [rect(name + " fondo", bx, bt, BWD, BH, bg=TRACK, radius=2)]
+        sh_ = BH / float(NSEG)
+        for i in range(NSEG):                          # i = 0 in basso
+            t = i / float(NSEG - 1)
+            col = "#FF%02X%02X%02X" % tuple(int(round(c0[k] + (c1[k] - c0[k]) * t)) for k in range(3))
+            yy = bb - (i + 1) * sh_
+            out.append(rect("%s %02d" % (name, i + 1), bx, yy, BWD, sh_ + 0.6, bg=col, radius=0))
+        # copertura dall'alto: nasconde la parte di barra sopra i giri attuali
+        cv = rect(name + " copertura", bx, bt - 1, BWD, BH + 1, bg=TRACK, radius=0, bindings={"Height": js("return 1 + (100 - %s) * %d / 100;" % (v, BH))})
+        cv["_pv"]["vfrac"] = 0.22
+        cv["_pv"]["top"] = True
+        out.append(cv)
+        return out
+    rpm_bar = grad_bar("Giri barra sinistra", lx) + grad_bar("Giri barra destra", rx)
+    it.append(layer("Barra giri", rpm_bar, None, None, vis_js="return $prop('DTPlugin.BarreMarcia') !== false;"))
+    # opzione della pagina: acceleratore (sopra, verde) e freno (sotto, rosso) orizzontali, da sinistra a destra
+    px0, px1 = lx + BWD + 8, rx - 8
+    PW = px1 - px0
+    py0 = y + h - 10 - ped_h
     ped = []
-    for (c, col, bx, fr) in (("Throttle", GREEN, lx, 0.85), ("Brake", RED, rx, 0.15)):
+    for n, (c, col, fr) in enumerate((("Throttle", GREEN, 0.85), ("Brake", RED, 0.15))):
         vv = "Math.max(0, Math.min(100, $prop('DTPlugin.%s_Valore')))" % c
-        ped += vbar("%s barra" % c, bx, vv, col, fr)
+        yy = py0 + n * (pbh + pgap)
+        ped.append(rect("%s barra fondo" % c, px0, yy, PW, pbh, bg=TRACK, radius=2))
+        ped.append(rect("%s barra" % c, px0, yy, PW, pbh, bg=col, radius=2, bindings={"Width": js("return %s * %d / 100;" % (vv, PW))},
+                        pv=dict(hfrac=fr)))
     it.append(layer("Barre acceleratore e freno", ped, None, ("BarrePedali", 1),
                     vis_js="return $prop('DTPlugin.BarrePedali') === true && $prop('DTPlugin.BarreMarcia') !== false;"))
     # motore spento: riquadro giallo con "MOTORE SPENTO" e la marcia (stile 0)
@@ -2333,7 +2355,9 @@ def _static_preview(o):
             o["BackgroundColor"] = pv["bg"]
         if "vfrac" in pv and "Height" in b:
             nh = o["Height"] * pv["vfrac"]
-            o["Top"] = float(round(o["Top"] + o["Height"] - nh)); o["Height"] = float(round(nh))
+            if not pv.get("top"):
+                o["Top"] = float(round(o["Top"] + o["Height"] - nh))
+            o["Height"] = float(round(nh))
         if "hfrac" in pv and "Width" in b:
             o["Width"] = float(round(o["Width"] * pv["hfrac"]))
     elif k == "layer":
