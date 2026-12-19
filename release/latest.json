@@ -1,5 +1,5 @@
 {
-  "version": "2.38",
-  "notes": "Nuova scheda Push to pass (BTCC rF2): secondi rimasti nel giro, barra e stato",
-  "date": "2026-12-06"
+  "version": "2.39",
+  "notes": "Riquadro marcia: giri sfumati dal bianco al rosso ai lati, acceleratore e freno orizzontali sotto (opzione della pagina)",
+  "date": "2026-12-19"
 }
