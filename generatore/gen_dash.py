@@ -1637,12 +1637,12 @@ def center_items(fi, ci=0):
     it.append(layer("Giri motore (con pedali)", [text("Giri con pedali", x, rty, w, rth_p, ch_val("Rpm"), CH["Rpm"][7], clamp(int(rth_p * 0.66), 11, 26), GREY,
                                                      weight="Medium", va=0)],
                     None, ("BarrePedali", 1), vis_js="return $prop('DTPlugin.BarrePedali') === true && $prop('DTPlugin.BarreMarcia') !== false;"))
-    # barre verticali ai lati della marcia: giri motore che salgono, sfumati dal bianco all'arancione scuro
+    # barre verticali ai lati della marcia: giri motore che salgono, sfumati dal bianco al rosso
     bt, bb = y + 12, y + h - 12
     BH = bb - bt
     v = "Math.max(0, Math.min(100, $prop('DTPlugin.RpmPct_Valore')))"
     NSEG = 24
-    c0, c1 = (0xFF, 0xFF, 0xFF), (0xE6, 0x51, 0x00)  # bianco -> arancione scuro (in alto)
+    c0, c1 = (0xFF, 0xFF, 0xFF), (0xFF, 0x17, 0x44)  # bianco -> rosso (in alto)
 
     def grad_bar(name, bx):
         out = [rect(name + " fondo", bx, bt, BWD, BH, bg=TRACK, radius=2)]
