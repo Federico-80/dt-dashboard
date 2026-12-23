@@ -343,6 +343,10 @@ namespace FedeDashboard
         public bool ShowInputs { get; set; }
         /// <summary>Nasconde le barre verticali (giri o pedali) ai lati della marcia.</summary>
         public bool HideSideBars { get; set; }
+        /// <summary>Quattro spie (benzina, acqua, danni, gomme) in fila sotto il delta.</summary>
+        public bool WarnLights { get; set; }
+        /// <summary>Barra in basso leggera: solo una linea colorata sotto ogni valore, senza cornice.</summary>
+        public bool LightBar { get; set; }
         /// <summary>Quanti blocchi al centro (Catalog.CenterLayouts): 0 = 5 blocchi (delta, marcia, 3 righe).</summary>
         public int CenterLayout { get; set; }
         /// <summary>Riquadro in alto al centro: 0 = delta (predefinito), altrimenti la scheda scelta.</summary>
@@ -378,7 +382,7 @@ namespace FedeDashboard
                 SidebarLeft = SidebarLeft, SidebarRight = SidebarRight,
                 Left = new List<int>(Left), Right = new List<int>(Right),
                 Bottom = new List<int>(Bottom), Center = new List<int>(Center),
-                AutoPractice = AutoPractice, AutoQualify = AutoQualify, AutoRace = AutoRace, ShowInputs = ShowInputs, HideSideBars = HideSideBars, Leds = Leds, CenterTop = CenterTop, CenterLayout = CenterLayout
+                AutoPractice = AutoPractice, AutoQualify = AutoQualify, AutoRace = AutoRace, ShowInputs = ShowInputs, HideSideBars = HideSideBars, WarnLights = WarnLights, LightBar = LightBar, Leds = Leds, CenterTop = CenterTop, CenterLayout = CenterLayout
             };
         }
 

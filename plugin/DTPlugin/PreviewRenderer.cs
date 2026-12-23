@@ -294,6 +294,14 @@ namespace FedeDashboard
                 {
                     if ((nm == "Giri motore") == (p.ShowInputs && !p.HideSideBars)) continue;
                 }
+                else if (nm == "Marcia normale" || nm == "Spie e marcia")
+                {
+                    if ((nm == "Spie e marcia") != p.WarnLights) continue;
+                }
+                else if (nm == "Cornice piena" || nm == "Cornice leggera")
+                {
+                    if ((nm == "Cornice leggera") != p.LightBar) continue;
+                }
                 else if (nm == "Barre acceleratore e freno")
                 {
                     if (!p.ShowInputs || p.HideSideBars) continue;

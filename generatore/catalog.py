@@ -206,6 +206,7 @@ CARDS.append(single("Track limits", "TrackLim", ORANGE))
 CARDS.append(single("Batteria", "Battery", CYAN))
 CARDS.append(dict(name="Previsioni meteo", kind="forecast", title="PREVISIONI", color=FRAME))
 CARDS.append(dict(name="Gomme (tutto in uno: temperatura, pressione, usura, freni)", kind="tyres3", title="GOMME", color=FRAME))
+RELATIVE_ROWS = 7    # righe della scheda Relativo esportate dal plugin (la 4 sei tu)
 STANDINGS_MAX = 60   # righe esportate dal plugin per ogni classifica
 CARDS += [
     single("Consumo stimato (in tempo reale)", "FuelLive"),
@@ -222,6 +223,7 @@ CARDS += [
     dict(name="Push to pass (BTCC rF2)", kind="gauge", title="PUSH TO PASS", ch="P2P", laps="P2P", pct="P2PPct", sub="P2PState",
          fill="#FF00838F", fill_ch="P2P", color=FRAME),
     single("Push to pass (secondi)", "P2P", CYAN),
+    dict(name="Relativo (auto vicine in pista)", kind="relative", title="RELATIVO", color=FRAME),
 ]
 
 CARD_INDEX = {c["name"]: i for i, c in enumerate(CARDS)}
@@ -242,7 +244,7 @@ CATEGORIES = [
     ("Comandi auto", ["Push to pass (BTCC rF2)", "Push to pass (secondi)", "Assetto (TC/ABS/BB/MAP)", "TC", "TC Cut", "TC Slip", "ABS", "Ripartizione freno (BB)", "Mappa motore"]),
     ("Gomme e freni", ["Gomme (tutto in uno: temperatura, pressione, usura, freni)", "Gomme complete (temp. carcassa, pressione, freni)", "Gomme (pressione + temperatura)", "Gomme (temperature)", "Usura gomme", "Temperature freni", "Danni (schema auto)",
                         "Usura gomme per giro", "Giri che durano le gomme", "Gomme (usura e durata)"]),
-    ("Sessione e gara", ["Sessione", "Posizione", "Giro", "Tempo rimasto", "Ora", "Distacchi", "Distacco avanti", "Distacco dietro", "Classifica generale", "Classifica di classe", "Stato auto (luci, bandiera, tergi, motore)"]),
+    ("Sessione e gara", ["Sessione", "Posizione", "Giro", "Tempo rimasto", "Ora", "Relativo (auto vicine in pista)", "Distacchi", "Distacco avanti", "Distacco dietro", "Classifica generale", "Classifica di classe", "Stato auto (luci, bandiera, tergi, motore)"]),
     ("Motore e pedali", ["Pedali", "Velocità", "Giri motore", "Motore (acqua/olio)"]),
     ("Meteo", ["Meteo", "Temperatura aria", "Temperatura pista", "Previsioni meteo"]),
     ("Sosta e danni (LMU)", ["Sosta (tempi stimati da LMU)", "Tempo sosta totale", "Danni sospensioni", "Danni (aero e motore)", "Usura freni", "Gomme nuove rimaste", "Track limits", "Batteria", "Posizione dopo il box"]),

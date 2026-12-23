@@ -78,9 +78,9 @@ def flag(color):
     return _done(im)
 
 
-def _ico(fn):
+def _ico(fn, color="#FFD0D0D0"):
     im, d = _canvas(); u = S * K / 96.0
-    fn(d, u, _rgba("#FFD0D0D0"))
+    fn(d, u, _rgba(color))
     return _done(im)
 
 
@@ -157,6 +157,39 @@ def ico_oil(d, u, c):
     d.line([30 * u, 34 * u, 46 * u, 34 * u], fill=c, width=w)
     d.polygon([(88 * u, 58 * u), (84 * u, 68 * u), (92 * u, 68 * u)], fill=c)
     d.ellipse([84 * u, 64 * u, 92 * u, 72 * u], fill=c)
+
+
+def ico_fuel(d, u, c):
+    """Pompa di benzina."""
+    w = int(7 * u)
+    d.rounded_rectangle([18 * u, 10 * u, 58 * u, 80 * u], radius=6 * u, outline=c, width=w)
+    d.rectangle([26 * u, 20 * u, 50 * u, 42 * u], fill=c)
+    d.rounded_rectangle([10 * u, 78 * u, 66 * u, 88 * u], radius=3 * u, fill=c)
+    d.line([(58 * u, 48 * u), (70 * u, 48 * u), (70 * u, 70 * u), (82 * u, 70 * u), (82 * u, 34 * u), (68 * u, 18 * u)], fill=c, width=int(6 * u), joint="curve")
+
+
+def ico_damage(d, u, c):
+    """Danni: triangolo con punto esclamativo."""
+    w = int(8 * u)
+    d.line([(48 * u, 12 * u), (88 * u, 82 * u), (8 * u, 82 * u), (48 * u, 12 * u), (88 * u, 82 * u)], fill=c, width=w, joint="curve")
+    d.rounded_rectangle([43 * u, 36 * u, 53 * u, 60 * u], radius=4 * u, fill=c)
+    d.ellipse([42 * u, 64 * u, 54 * u, 76 * u], fill=c)
+
+
+def ico_tyre(d, u, c):
+    """Gomma vista di fronte, con gli intagli."""
+    d.rounded_rectangle([24 * u, 8 * u, 72 * u, 88 * u], radius=14 * u, outline=c, width=int(7 * u))
+    for y in (22, 40, 58):
+        d.line([(36 * u, (y + 10) * u), (48 * u, y * u), (60 * u, (y + 10) * u)], fill=c, width=int(6 * u), joint="curve")
+
+
+def _spie():
+    """Spie sotto il delta: grigie da spente, nere (su fondo colorato) da accese."""
+    o = {}
+    for n, f in (("benzina", ico_fuel), ("acqua", ico_water), ("danni", ico_damage), ("gomme", ico_tyre)):
+        o["dt-spia-%s-off" % n] = _ico(f, "#FF5A5A5A")
+        o["dt-spia-%s-on" % n] = _ico(f, "#FF000000")
+    return o
 
 
 ON = {"luci": "#FF64B5F6", "tergi": "#FF26C6DA", "motore": "#FF00E676", "motore-acc": "#FFFFD600"}
@@ -238,6 +271,7 @@ def all_icons():
     if not _CACHE:
         _CACHE.update(_build())
         _CACHE.update(car_icons())
+        _CACHE.update(_spie())
     return _CACHE
 
 

@@ -173,6 +173,8 @@ namespace FedeDashboard
               <StackPanel Margin='0,4,0,0'>
                 <CheckBox x:Name='ChkInputs' Content='Sotto la marcia: barre di acceleratore e freno'/>
                 <CheckBox x:Name='ChkNoBars' Content='Nascondi le barre di giri e pedali nel riquadro della marcia' Margin='0,6,0,0'/>
+                <CheckBox x:Name='ChkSpie' Content='Spie sotto il delta: benzina, acqua, danni, gomme (si accendono solo se serve)' Margin='0,6,0,0'/>
+                <CheckBox x:Name='ChkLightBar' Content='Barra in basso leggera: solo una linea colorata sotto i valori' Margin='0,6,0,0'/>
               </StackPanel>
             </StackPanel>
             </StackPanel>
@@ -308,7 +310,7 @@ namespace FedeDashboard
         string uiGame = "";
         readonly PreviewRenderer previewRenderer = new PreviewRenderer();
         bool realPreview, previewErrorLogged;
-        readonly dynamic root, tabs, cbPage, tbName, chkP, chkQ, chkR, chkInputs, chkNoBars, cbGame, gameInfo, chkAutoGame, centerButtons, ledButtons, frameButtons, toolbarButtons,
+        readonly dynamic root, tabs, cbPage, tbName, chkP, chkQ, chkR, chkInputs, chkNoBars, chkSpie, chkLightBar, cbGame, gameInfo, chkAutoGame, centerButtons, ledButtons, frameButtons, toolbarButtons,
                          gridLButtons, gridRButtons, preview, pickerPanel, grid, timer, alertsPanel, pageKeys, tyresPanel, idlePanel, idlePreview;
         dynamic tyreLive;
         bool updating;
@@ -410,6 +412,8 @@ namespace FedeDashboard
             chkR = F("ChkR");
             chkInputs = F("ChkInputs");
             chkNoBars = F("ChkNoBars");
+            chkSpie = F("ChkSpie");
+            chkLightBar = F("ChkLightBar");
             cbGame = F("CbGame"); gameInfo = F("GameInfo"); chkAutoGame = F("ChkAutoGame");
             frameButtons = F("FrameButtons");
             toolbarButtons = F("ToolbarButtons");
@@ -451,6 +455,8 @@ namespace FedeDashboard
             OnCheck((object)chkR, v => Page.AutoRace = v);
             OnCheck((object)chkInputs, v => Page.ShowInputs = v);
             OnCheck((object)chkNoBars, v => Page.HideSideBars = v);
+            OnCheck((object)chkSpie, v => Page.WarnLights = v);
+            OnCheck((object)chkLightBar, v => Page.LightBar = v);
             OnCheck((object)chkAutoGame, v => S.AutoGamePages = v);
             foreach (var n in GameProfile.Names) cbGame.Items.Add(n);
             uiGame = S.ProfileGame;
@@ -684,6 +690,8 @@ namespace FedeDashboard
                 chkR.IsChecked = p.AutoRace;
                 chkInputs.IsChecked = p.ShowInputs;
                 chkNoBars.IsChecked = p.HideSideBars;
+                chkSpie.IsChecked = p.WarnLights;
+                chkLightBar.IsChecked = p.LightBar;
                 if (dashMode == 1) { BuildLapBoxButtons(); DrawLapBoxPreview(); }
                 else if (dashMode == 0) { BuildLayoutButtons(); DrawPreview(); }
                 BuildPicker();

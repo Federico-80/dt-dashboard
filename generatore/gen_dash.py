@@ -1054,8 +1054,66 @@ def best_grid(k, w, h, chars):
 BLINK = "(Math.floor(Date.now() / 90) % 2 == 0)"   # lampeggio veloce (90 ms acceso / 90 ms spento)
 
 
+REL_SAMPLE = [("3", "L. Verdi", "-6.8", "#FFC62828", "#FFFFFFFF"), ("12", "A. Rossi", "-2.9", "#FF1565C0", "#FFFF5252"), ("6", "M. Berry", "-1.4", "#FFC62828", "#FFFFFFFF"),
+              ("7", "F. Pegoraro", "", "#FFC62828", "#FFFFFFFF"), ("8", "M. Birch", "+0.8", "#FFC62828", "#FFFFFFFF"),
+              ("21", "R. Conti", "+3.2", "#FFC62828", "#FF64B5F6"), ("9", "G. Neri", "+5.1", "#FFC62828", "#FFFFFFFF")]
+
+
+def relative_items(card, w, h):
+    """Relativo: chi hai davanti e dietro IN PISTA (non in classifica). Tu sempre in mezzo; a sinistra il colore della classe.
+    Nome rosso = ti sta doppiando, azzurro = doppiato."""
+    P_ = "DTPlugin.Rel_"
+    val = lambda r, f, d="": js("var v = $prop('%s%d_%s');\r\nreturn v == null || v === '' ? '%s' : v;" % (P_, r, f, d))
+    gcol = lambda r: js("var g = '' + $prop('%s%d_Distacco');\r\nreturn g.charAt(0) == '-' ? '#FF00E676' : (g.charAt(0) == '+' ? '#FFFF5252' : '#FF9E9E9E');" % (P_, r))
+    scol = lambda s: GREEN if s[:1] == "-" else "#FFFF5252"
+    if h < 60:                                   # riquadri bassi: solo i due distacchi
+        fs = fit(w / 2 - 12, h, 5, 0.7)
+        it = [vdiv("Divisore", w / 2.0, h * 0.25, h * 0.5)]
+        for nm, r, x in (("davanti", 3, 4), ("dietro", 5, w / 2 + 4)):
+            sv = REL_SAMPLE[r - 1][2]
+            it.append(text("Distacco " + nm, x, 0, w / 2 - 8, h, None, sv, fs, scol(sv), bindings={"Text": val(r, "Distacco", "-"), "TextColor": gcol(r)}))
+        return it
+    it = []
+    lg = 0
+    if h >= 90:
+        lfs = clamp(int(min(h * 0.08, 15)), 9, 15)
+        lg = int(round(lfs * 1.25))
+        items0 = [frame_rect(w, h, card.get("color", FRAME))]
+        legend(items0, w, h, card["title"], lfs, label_color(card.get("color", FRAME)))
+        it += items0
+    iy, ih = lg + 4, h - lg - 9
+    k = 7 if ih / 7.0 >= 34 else (5 if ih / 5.0 >= 19 else 3)
+    rh = ih / float(k)
+    fs = clamp(int(rh * 0.56), 9, 24)
+    px = clamp(round(w * 0.035), 6, 14)
+    pw = fs * 1.55
+    gw = fs * 3.0
+    nx = px + 9 + pw + 4
+    nw = w - nx - gw - px - 4
+    nfs = clamp(int(min(fs * 0.92, nw / (11 * 0.56))), 7, 24)
+    first = 4 - k // 2
+    for i in range(k):
+        r = first + i
+        y = iy + i * rh
+        s = REL_SAMPLE[r - 1]
+        if r == 4:
+            it.append(rect("Riga tu", px - 3, y + 1, w - 2 * (px - 3), rh - 2, bg="#FF333333", radius=5))
+        bar = rect("Riga %d classe" % r, px, y + rh * 0.18, 4, rh * 0.64, bg=s[3], radius=2, bindings={"BackgroundColor": val(r, "ClasseColore", "#00000000")})
+        it.append(bar)
+        it.append(text("Riga %d posizione" % r, px + 9, y, pw, rh, None, s[0], fs, WHITE, weight="Black", ha=0, bindings={"Text": val(r, "Pos")}))
+        it.append(text("Riga %d nome" % r, nx, y, nw, rh, None, s[1], nfs, s[4], weight="Bold" if r == 4 else "Medium", ha=0,
+                       bindings={"Text": val(r, "Nome"), "TextColor": val(r, "NomeColore", "#FFFFFFFF")}, pv_color=s[4]))
+        if r != 4:
+            it.append(text("Riga %d distacco" % r, w - gw - px, y, gw, rh, None, s[2], fs, scol(s[2]), ha=2,
+                           bindings={"Text": val(r, "Distacco"), "TextColor": gcol(r)}, pv_color=scol(s[2])))
+    return it
+
+
 def card_items(card, w, h):
     kind = card["kind"]
+    if kind == "relative":
+        r = relative_items(card, w, h)
+        return r if r and r[0].get("Name") == "Cornice" else [frame_rect(w, h, card.get("color", FRAME))] + r
     if kind == "empty":
         return []
     color = card.get("color", FRAME)
@@ -1556,10 +1614,20 @@ def bar_items(entry, w, h):
 CARD_FILES = {}   # filename -> doc
 
 
-def card_file(w, h):
-    fn = "Schede_%dx%d.djson" % (w, h)
+def light_bar_items(card, w, h):
+    """Scheda della barra in basso: cornice intera oppure (opzione della pagina) solo una linea colorata sotto il valore."""
+    items = card_items(card, w, h)
+    if not items or items[0].get("Name") != "Cornice":
+        return items
+    line = rect("Linea", 5, h - 4, w - 10, 3, bg=card.get("color", FRAME), radius=1)
+    return [layer("Cornice piena", [items[0]], None, ("BarraLeggera", 0), vis_js="return $prop('DTPlugin.BarraLeggera') !== true;"),
+            layer("Cornice leggera", [line], None, ("BarraLeggera", 1), vis_js="return $prop('DTPlugin.BarraLeggera') === true;")] + items[1:]
+
+
+def card_file(w, h, bottom=False):
+    fn = "Schede_%dx%d%s.djson" % (w, h, "_B" if bottom else "")
     if fn not in CARD_FILES:
-        scr = [screen(c["name"], card_items(c, w, h)) for c in CARDS]
+        scr = [screen(c["name"], light_bar_items(c, w, h) if bottom else card_items(c, w, h)) for c in CARDS]
         CARD_FILES[fn] = dash_doc(w, h, scr, metadata(w, h, scr))
     return fn
 
@@ -1606,11 +1674,13 @@ def center_items(fi, ci=0):
         it.append(layer("LED giri", led_strip(M + 4, M, DASH_W - 2 * M - 8, LED_H)))
     x, y, w, h = cg["delta"]
     # riquadro in alto al centro: il delta (predefinito) oppure una scheda scelta nel plugin (DTPlugin.Slot_D)
-    dl = [rect("Delta fondo", x, y, w, h, bg="#FF161616", radius=8)]
-    sbh = 5
-    dl.append(text("Delta", x, y + 1, w, h - sbh - 5, ch_val("Delta"), CH["Delta"][7], fit(w - 16, h - sbh - 6, 6, 0.92, 0.6), GREEN,
-                   bindings={"TextColor": js(DELTA_COLOR_JS % "Delta")}))
-    dl += sector_bars(x + 6, y + h - sbh - 4, w - 12, sbh, gap=3)
+    # tutto verde se sei sotto il tempo, tutto rosso se sei sopra; i settori restano in linea sotto, fuori dal colore
+    sbh = 6
+    dh = h - sbh - 4
+    dl = [rect("Delta fondo", x, y, w, dh, bg=GREEN, radius=8, bindings={"BackgroundColor": js(DELTA_COLOR_JS.replace("'#FFFFFFFF'", "'#FF161616'") % "Delta")}),
+          text("Delta", x, y, w, dh, ch_val("Delta"), CH["Delta"][7], fit(w - 16, dh, 6, 0.98, 0.6), "#FF000000", weight="Black",
+               bindings={"TextColor": js("var d = $prop('DTPlugin.Delta_Valore');\r\nreturn (d != null && d < 0) ? '#FF000000' : '#FFFFFFFF';")}, pv_color="#FF000000")]
+    dl += sector_bars(x, y + h - sbh, w, sbh, gap=3)
     it.append(layer("Delta predefinito", dl, None, ("Slot_D", 0), vis_js="var v = $prop('DTPlugin.Slot_D');\r\nreturn v == null || v == 0;"))
     it.append(layer("Delta scelto", [widget("Riquadro delta", x, y, w, h, card_file(w, h), "Slot_D")], None, None,
                     vis_js="var v = $prop('DTPlugin.Slot_D');\r\nreturn v != null && v != 0;"))
@@ -1620,7 +1690,24 @@ def center_items(fi, ci=0):
                               "if ($prop('DTPlugin.FuoriGiri') === true && %s) { return '#FFFF1744'; }\r\nreturn '#FF0B0B0B';" % BLINK)}))
     sx, sy, sw, sh = cg["speed"]
     gfs = int(min((sy - y) * 1.12, 200))       # marcia grande: usa quasi tutta l'altezza sopra la velocita'
-    it.append(text("Marcia", x, y - 16, w, sy - y + 30, ch_val("Gear"), CH["Gear"][7], gfs, WHITE, weight="Black"))
+    it.append(layer("Marcia normale", [text("Marcia", x, y - 16, w, sy - y + 30, ch_val("Gear"), CH["Gear"][7], gfs, WHITE, weight="Black")],
+                    None, ("Spie", 0), vis_js="return $prop('DTPlugin.Spie') !== true;"))
+    # opzione della pagina: 4 spie in fila sotto il delta (dentro il riquadro della marcia, che si accorcia un po')
+    SPH, spg = 26, 4
+    spx, spw = x + 19, w - 38
+    tw_ = (spw - 3 * spg) / 4.0
+    ky = y + 8 + SPH                       # da qui in giu' la marcia
+    sp = [text("Marcia con spie", x, ky - 14, w, sy - ky + 28, ch_val("Gear"), CH["Gear"][7], int(min((sy - ky) * 1.18, 200)), WHITE, weight="Black")]
+    for i, (nm, img) in enumerate((("Benzina", "benzina"), ("Acqua", "acqua"), ("Danni", "danni"), ("Gomme", "gomme"))):
+        pv_ = "$prop('DTPlugin.Spia_%s')" % nm
+        tx = spx + i * (tw_ + spg)
+        lit = {0: "#FFFF1744"}.get(i)      # anteprima: benzina accesa
+        sp.append(rect("Spia %s fondo" % nm, tx, y + 7, tw_, SPH, bg=lit or "#FF1C1C1C", radius=5,
+                       bindings={"BackgroundColor": js("var s = %s;\r\nreturn s == 2 ? '#FFFF1744' : (s == 1 ? '#FFFFD600' : '#FF1C1C1C');" % pv_)}))
+        isz = SPH - 6
+        sp.append(image("Spia %s icona" % nm, tx + (tw_ - isz) / 2, y + 10, isz, isz, "dt-spia-%s-%s" % (img, "on" if lit else "off"),
+                        "return %s > 0 ? 'dt-spia-%s-on' : 'dt-spia-%s-off';" % (pv_, img, img)))
+    it.append(layer("Spie e marcia", sp, None, ("Spie", 1), vis_js="return $prop('DTPlugin.Spie') === true;"))
     it.append(rect("Divisore marcia velocità", x + w * 0.14, round(sy) - 1, w * 0.72, 1, bg=DIV_COL, radius=0))   # linea sottile
     sh2 = sh + 12                              # velocita' piu' grande
     it.append(text("Velocità", sx, sy, sw, sh2, ch_val("Speed"), CH["Speed"][7], int(sh2 * 0.88), WHITE, weight="Bold"))
@@ -1752,7 +1839,7 @@ def frame_layer(fi):
     if g["toolbar"]:
         tl = []
         for ti, (tname, n) in enumerate(TOOLBARS):
-            ws = [widget("Slot T%d" % (i + 1), x, y, w, h, card_file(w, h), "Slot_T%d" % (i + 1))
+            ws = [widget("Slot T%d" % (i + 1), x, y, w, h, card_file(w, h, True), "Slot_T%d" % (i + 1))
                   for i, (x, y, w, h) in enumerate(toolbar_cells(fi, ti))]
             tl.append(layer("Barra %s" % tname, ws, None, ("BarraInferiore", ti), vis_js=vis_eq("BarraInferiore", ti)))
         kids.append(layer("Barra inferiore", tl))
@@ -1776,7 +1863,7 @@ def piece_grid(fi, key, gi):
 def piece_toolbar(fi, ti):
     if not frame_geom(fi)["toolbar"]:
         return []
-    return [widget("Slot T%d" % (i + 1), x, y, w, h, card_file(w, h), "Slot_T%d" % (i + 1))
+    return [widget("Slot T%d" % (i + 1), x, y, w, h, card_file(w, h, True), "Slot_T%d" % (i + 1))
             for i, (x, y, w, h) in enumerate(toolbar_cells(fi, ti))]
 
 

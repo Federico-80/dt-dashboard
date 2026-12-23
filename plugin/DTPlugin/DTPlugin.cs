@@ -347,6 +347,22 @@ namespace FedeDashboard
             bridge.Attach("Slot_D", () => Page.CenterTop);
             bridge.Attach("BarrePedali", () => Page.ShowInputs);
             bridge.Attach("BarreMarcia", () => !Page.HideSideBars);
+            bridge.Attach("Spie", () => Page.WarnLights);
+            bridge.Attach("BarraLeggera", () => Page.LightBar);
+            bridge.Attach("Spia_Benzina", () => warnFuel);
+            bridge.Attach("Spia_Acqua", () => warnWater);
+            bridge.Attach("Spia_Danni", () => warnDamage);
+            bridge.Attach("Spia_Gomme", () => warnTyres);
+            for (int ri = 0; ri < Catalog.RelativeRows; ri++)
+            {
+                int q = ri;
+                string pre = "Rel_" + (ri + 1) + "_";
+                bridge.Attach(pre + "Pos", () => relRows[q].Pos);
+                bridge.Attach(pre + "Nome", () => relRows[q].Name);
+                bridge.Attach(pre + "NomeColore", () => relRows[q].NameColor);
+                bridge.Attach(pre + "ClasseColore", () => relRows[q].ClsColor);
+                bridge.Attach(pre + "Distacco", () => relRows[q].Gap);
+            }
             bridge.Attach("Sessione", () => sessionKind);
             foreach (var w in Wheels)
             {
@@ -2219,6 +2235,7 @@ namespace FedeDashboard
                 lastAlertUpdate = now;
                 TrackPitLane(now, laneNow, dtl);
                 UpdateP2P(lapNo, dtl);
+                if (running) RelSample(combo, tpos, Seconds(bridge.GetPropertyValue("DataCorePlugin.GameData.CurrentLapTime")), laneNow);
             }
             if (lastLapNumber >= 0 && lapNo == lastLapNumber + 1)
             {
@@ -2319,6 +2336,7 @@ namespace FedeDashboard
             var dmg = Alert("Damage"); var flg = Alert("Flag");
             UpdateLift(now);
             if (UpdateDamage() && dmg.Enabled && settled) damageUntil = now.AddSeconds(Math.Max(0.5, dmg.Seconds));
+            UpdateWarnLights();
             string flag = CurrentFlag(now, flg.Seconds);
             currentFlag = running ? flag : "";
 
@@ -2851,7 +2869,7 @@ namespace FedeDashboard
         {
             gapAhead = double.NaN;
             gapBehind = double.NaN;
-            if (newData == null) { playerClassPos = 0; classCount = 0; return; }
+            if (newData == null) { playerClassPos = 0; classCount = 0; relRows = NewRel(); return; }
             try { if (ComputeGapsLmu(newData)) return; } catch { }
             try
             {
@@ -2901,6 +2919,7 @@ namespace FedeDashboard
                 if (!double.IsNaN(gapBehind)) gapBehind = Math.Abs(gapBehind);
                 SetBoxCar(0, oa, gapAhead, lapsA);
                 SetBoxCar(1, ob, gapBehind, lapsB);
+                try { RelativeSimHub(all, player, raceS); } catch { relRows = NewRel(); }
                 try { StandingsSimHub(all, player, raceS); } catch { ClearStandings(); }
                 // migliori giri della classe (per la strategia prima del primo giro)
                 var cb = new List<double>();
@@ -2916,6 +2935,179 @@ namespace FedeDashboard
         }
 
         volatile int lmuPlace, lmuCars;
+
+        // ---------------------------------------------------------------- relativo: chi ho vicino in pista (davanti e dietro)
+        class RelRow { public string Pos = "", Name = "", NameColor = "#FFFFFFFF", ClsColor = "", Gap = ""; }
+        /// <summary>Un'auto per il relativo: Frac = punto del giro (0..1), Prog = giri fatti + punto del giro (NaN = non si sa).</summary>
+        class RelCar { public string Pos = "", Name = "", ClsColor = "#FFC62828"; public double Frac, Prog = double.NaN; public bool Pit; }
+        volatile RelRow[] relRows = NewRel();
+
+        static RelRow[] NewRel()
+        {
+            var a = new RelRow[Catalog.RelativeRows];
+            for (int i = 0; i < a.Length; i++) a[i] = new RelRow();
+            return a;
+        }
+
+        // tempo di passaggio in ogni punto del mio giro (200 punti): i distacchi in secondi restano giusti anche nelle curve lente
+        const int RelBins = 200;
+        double[] relRef;                                       // giro di riferimento, l'ultimo valore e' il tempo sul giro
+        readonly double[] relCur = new double[RelBins + 1];
+        int relBin = -1;
+        double relLastPos = double.NaN, relLastT = double.NaN;
+        string relCombo = "";
+
+        void RelSample(string combo, double pos, double t, bool lane)
+        {
+            if (combo != relCombo) { relCombo = combo; relRef = null; relBin = -1; relLastPos = double.NaN; }
+            if (double.IsNaN(pos) || double.IsNaN(t) || pos < 0 || pos > 1) { relBin = -1; relLastPos = double.NaN; return; }
+            if (!double.IsNaN(relLastPos) && relLastPos > 0.95 && pos < 0.05)
+            {
+                // passaggio sul traguardo: chiudo il giro (se completo) e ne comincio uno nuovo
+                if (relBin >= RelBins - 4 && relLastT > 5)
+                {
+                    double len = relLastT + Math.Max(0, 1 - relLastPos) * relLastT;
+                    for (int i = relBin + 1; i <= RelBins; i++) relCur[i] = relCur[relBin] + (len - relCur[relBin]) * (i - relBin) / (RelBins - relBin);
+                    if (relRef == null || len < relRef[RelBins] * 1.07) relRef = (double[])relCur.Clone();
+                }
+                relBin = t < 5 ? 0 : -1;
+                relCur[0] = 0;
+            }
+            else if (relBin >= 0)
+            {
+                int b = Math.Min(RelBins, (int)(pos * RelBins));
+                if (lane || pos < relLastPos - 0.001 || b - relBin > 10 || t < relLastT) relBin = -1;      // box, retromarcia, salto: giro scartato
+                else if (b > relBin)
+                {
+                    double t0 = relCur[relBin];
+                    int b0 = relBin;
+                    for (int i = b0 + 1; i <= b; i++) relCur[i] = t0 + (t - t0) * (i - b0) / (b - b0);
+                    relBin = b;
+                }
+            }
+            relLastPos = pos; relLastT = t;
+        }
+
+        static double RelTime(double[] r, double f)
+        {
+            double x = Math.Max(0, Math.Min(1, f)) * RelBins;
+            int i = Math.Min(RelBins - 1, (int)x);
+            return r[i] + (r[i + 1] - r[i]) * (x - i);
+        }
+
+        /// <summary>Ordina le auto per vicinanza in pista: riga centrale io, sopra chi ho davanti, sotto chi ho dietro.</summary>
+        void FillRelative(RelCar me, List<RelCar> others, double pace, bool race)
+        {
+            var rows = NewRel();
+            int mid = rows.Length / 2;
+            rows[mid] = new RelRow { Pos = me.Pos, Name = me.Name, ClsColor = me.ClsColor };
+            var ahead = new List<KeyValuePair<double, RelCar>>();
+            var behind = new List<KeyValuePair<double, RelCar>>();
+            foreach (var c in others)
+            {
+                double d = c.Frac - me.Frac;
+                if (d > 0.5) d -= 1; else if (d <= -0.5) d += 1;
+                (d >= 0 ? ahead : behind).Add(new KeyValuePair<double, RelCar>(d, c));
+            }
+            ahead.Sort((a, b) => a.Key.CompareTo(b.Key));
+            behind.Sort((a, b) => b.Key.CompareTo(a.Key));
+            var rf = relRef;
+            for (int side = 0; side < 2; side++)
+            {
+                var l = side == 0 ? ahead : behind;
+                for (int i = 0; i < mid && i < l.Count; i++)
+                {
+                    var c = l[i].Value; double d = l[i].Key;
+                    double g;
+                    if (rf != null)
+                    {
+                        double a = side == 0 ? me.Frac : c.Frac, b = side == 0 ? c.Frac : me.Frac;
+                        g = RelTime(rf, b) - RelTime(rf, a);
+                        if (g < 0) g += rf[RelBins];
+                    }
+                    else g = pace > 0 ? Math.Abs(d) * pace : double.NaN;
+                    var row = new RelRow { Pos = c.Pos, Name = c.Name, ClsColor = c.ClsColor };
+                    row.Gap = c.Pit ? "BOX" : (double.IsNaN(g) ? "" : (side == 0 ? "-" : "+") + g.ToString("0.0", CultureInfo.InvariantCulture));
+                    if (race && !double.IsNaN(c.Prog) && !double.IsNaN(me.Prog))
+                    {
+                        double laps = Math.Round(c.Prog - me.Prog - d);
+                        if (laps >= 1) row.NameColor = "#FFFF5252"; else if (laps <= -1) row.NameColor = "#FF64B5F6";
+                    }
+                    rows[side == 0 ? mid - 1 - i : mid + 1 + i] = row;
+                }
+            }
+            relRows = rows;
+        }
+
+        void RelativeLmu(List<LmuCar> cars, LmuCar me, bool race, Dictionary<string, object> extra)
+        {
+            Func<LmuCar, RelCar> conv = c =>
+            {
+                var r = new RelCar { Pos = c.Place.ToString(CultureInfo.InvariantCulture), Name = Cut(ShortName(c.Name), 13), Frac = c.Progress - Math.Floor(c.Progress), Prog = c.Progress, Pit = c.Pit };
+                object o;
+                if (extra.TryGetValue(c.Name, out o)) r.ClsColor = NormalizeColor(Convert.ToString(GetMember(o, "CarClassColor") ?? ""), "#FFC62828");
+                return r;
+            };
+            var list = new List<RelCar>();
+            foreach (var c in cars) if (c != me && !c.Garage) list.Add(conv(c));
+            FillRelative(conv(me), list, me.EstLap > 0 ? me.EstLap : (me.Last > 0 ? me.Last : me.Best), race);
+        }
+
+        void RelativeSimHub(List<object> all, object player, bool race)
+        {
+            Func<object, RelCar> conv = o => new RelCar
+            {
+                Pos = AsInt(GetMember(o, "Position")).ToString(CultureInfo.InvariantCulture),
+                Name = Cut(ShortName(Convert.ToString(GetMember(o, "Name") ?? "")), 13),
+                ClsColor = NormalizeColor(Convert.ToString(GetMember(o, "CarClassColor") ?? ""), "#FFC62828"),
+                Frac = Num(GetMember(o, "TrackPositionPercent")),
+                Prog = Num(GetMember(o, "CurrentLapHighPrecision")),
+                Pit = AsBool(GetMember(o, "IsCarInPitLane")) || AsBool(GetMember(o, "IsCarInPit"))
+            };
+            var me = conv(player);
+            if (!(me.Frac >= 0)) { relRows = NewRel(); return; }
+            var list = new List<RelCar>();
+            foreach (var o in all)
+            {
+                if (ReferenceEquals(o, player) || AsBool(GetMember(o, "IsCarInGarage"))) continue;
+                var con = GetMember(o, "IsConnected");
+                if (con != null && !AsBool(con)) continue;
+                var c = conv(o);
+                if (c.Frac >= 0) list.Add(c);
+            }
+            double pace = Seconds(GetMember(player, "LastLapTime"));
+            if (!(pace > 0)) pace = Seconds(GetMember(player, "BestLapTime"));
+            FillRelative(me, list, pace, race);
+        }
+
+        // ---------------------------------------------------------------- spie sotto il delta: 0 = spenta, 1 = gialla, 2 = rossa
+        volatile int warnFuel, warnWater, warnDamage, warnTyres;
+
+        static int Low(double v, double yellow, double red) { return !(v > 0) ? 0 : (v <= red ? 2 : (v <= yellow ? 1 : 0)); }
+
+        void UpdateWarnLights()
+        {
+            var fl = Find("FuelLaps"); var vl = Find("VELaps");
+            warnFuel = Math.Max(fl != null ? Low(fl.Value, 3, 1.5) : 0, vl != null ? Low(vl.Value, 3, 1.5) : 0);
+
+            double water = Num(bridge.GetPropertyValue("DataCorePlugin.GameData.WaterTemperature"));
+            if (Convert.ToString(bridge.GetPropertyValue("DataCorePlugin.GameData.TemperatureUnit") ?? "").StartsWith("F", StringComparison.OrdinalIgnoreCase)) water = (water - 32) / 1.8;
+            int ww = double.IsNaN(water) ? 0 : (water >= 115 ? 2 : (water >= 107 ? 1 : 0));
+            if (Num(Raw("CurrentPlayerTelemetry.mOverheating")) > 0) ww = 2;
+            warnWater = ww;
+
+            int d = 0;
+            for (int z = 0; z < dent.Length; z++) d = Math.Max(d, dent[z]);
+            warnDamage = Math.Min(2, d);
+
+            int t = 0;
+            for (int i = 0; i < 4; i++)
+            {
+                if (prevWheelState[i] == "PERSA" || prevWheelState[i] == "FORATA") t = 2;
+                t = Math.Max(t, Low(TyreRemaining(i), 40, 25));
+            }
+            warnTyres = t;
+        }
 
         // ---- classifiche
         class StdRow { public string Pos = "", Name = "", Cls = "", ClsColor = "#FFC62828", Gap = ""; public bool Me; }
@@ -3024,7 +3216,7 @@ namespace FedeDashboard
             }
         }
 
-        class LmuCar { public int Place, Qual; public double Tbl, Tbn, Lbn, Best, Last, Progress, LapsBehindLeader, Speed, EstLap; public string Cls = "", Name = ""; public bool Player; }
+        class LmuCar { public int Place, Qual; public double Tbl, Tbn, Lbn, Best, Last, Progress, LapsBehindLeader, Speed, EstLap; public string Cls = "", Name = ""; public bool Player, Garage, Pit; }
         volatile int startPosClass, startPosAll, simStartPos;
         volatile bool startFrozen;
         volatile string posGainColor = "#FF9E9E9E";
@@ -3073,7 +3265,9 @@ namespace FedeDashboard
                     Lbn = Num(SectorTracker.Get(v, "mLapsBehindNext")),
                     Speed = VecLen(SectorTracker.Get(v, "mLocalVel")),
                     EstLap = Num(SectorTracker.Get(v, "mEstimatedLapTime")),
-                    Qual = AsInt(SectorTracker.Get(v, "mQualification"))
+                    Qual = AsInt(SectorTracker.Get(v, "mQualification")),
+                    Pit = Num(SectorTracker.Get(v, "mInPits")) > 0,
+                    Garage = Num(SectorTracker.Get(v, "mInGarageStall")) > 0
                 };
                 double laps = Num(SectorTracker.Get(v, "mTotalLaps")), dist = Num(SectorTracker.Get(v, "mLapDist"));
                 c.Progress = (double.IsNaN(laps) ? 0 : laps) + (trackLen > 0 && !double.IsNaN(dist) ? Math.Max(0, Math.Min(1, dist / trackLen)) : 0);
@@ -3124,6 +3318,7 @@ namespace FedeDashboard
                     if (o != null) { string n = Convert.ToString(GetMember(o, "Name") ?? ""); if (n.Length > 0) extra[n] = o; }
             SetBoxLmu(0, ahead, gapAhead, extra);
             SetBoxLmu(1, behind, gapBehind, extra);
+            try { RelativeLmu(cars, me, race, extra); } catch (Exception ex) { FedeLog.Error("relativo LMU", ex); }
             try { StandingsLmu(cars, me, race, extra); } catch (Exception ex) { FedeLog.Error("classifica LMU", ex); }
             try { ComputeRejoin(cars, me, race); } catch (Exception ex) { FedeLog.Error("posizione dopo il box", ex); }
             return true;
