@@ -1,5 +1,5 @@
 {
-  "version": "2.40",
-  "notes": "Delta tutto verde o rosso, nuova scheda Relativo, spie sotto il delta, barra in basso leggera, giri a puntini dal nero al rosso",
+  "version": "2.41",
+  "notes": "Rally: pagine da comporre nella DT Dashboard per AC Rally, schede nuove (tempo prova, chilometri, avanzamento), dati letti dal gioco, delta sul tuo miglior tempo",
   "date": "2026-12-23"
 }
