@@ -1714,7 +1714,7 @@ def center_items(fi, ci=0):
     rty = sy + sh2
     rth = max(14, (y + h - 6) - rty)
     # giri motore sotto la velocita'; con l'opzione pedali sotto ci sono acceleratore (sopra) e freno (sotto) orizzontali
-    BWD = 5
+    BWD = 6
     lx, rx = x + 8, x + w - 8 - BWD
     pbh, pgap = 5, 3                                   # barre pedali: altezza e spazio
     ped_h = 2 * pbh + pgap
@@ -1724,15 +1724,16 @@ def center_items(fi, ci=0):
     it.append(layer("Giri motore (con pedali)", [text("Giri con pedali", x, rty, w, rth_p, ch_val("Rpm"), CH["Rpm"][7], clamp(int(rth_p * 0.66), 11, 26), GREY,
                                                      weight="Medium", va=0)],
                     None, ("BarrePedali", 1), vis_js="return $prop('DTPlugin.BarrePedali') === true && $prop('DTPlugin.BarreMarcia') !== false;"))
-    # barre verticali ai lati della marcia: giri motore che salgono, sfumati dal bianco al rosso
+    # barre verticali ai lati della marcia: giri motore che salgono, a puntini, dal nero al rosso
     bt, bb = y + 12, y + h - 12
     BH = bb - bt
     v = "Math.max(0, Math.min(100, $prop('DTPlugin.RpmPct_Valore')))"
-    NSEG = 24
-    c0, c1 = (0xFF, 0xFF, 0xFF), (0xFF, 0x17, 0x44)  # bianco -> rosso (in alto)
+    NSEG = max(12, int(round(BH / 6.0)))      # puntini: circa 4 px accesi + 2 di spazio
+    DOT_OFF = "#FF1E1E1E"
+    c0, c1 = (0x38, 0x05, 0x0E), (0xFF, 0x17, 0x44)  # quasi nero -> rosso (in alto)
 
     def grad_bar(name, bx):
-        out = [rect(name + " fondo", bx, bt, BWD, BH, bg=TRACK, radius=2)]
+        out = [rect(name + " fondo", bx, bt, BWD, BH, bg=DOT_OFF, radius=0)]
         sh_ = BH / float(NSEG)
         for i in range(NSEG):                          # i = 0 in basso
             t = i / float(NSEG - 1)
@@ -1740,10 +1741,13 @@ def center_items(fi, ci=0):
             yy = bb - (i + 1) * sh_
             out.append(rect("%s %02d" % (name, i + 1), bx, yy, BWD, sh_ + 0.6, bg=col, radius=0))
         # copertura dall'alto: nasconde la parte di barra sopra i giri attuali
-        cv = rect(name + " copertura", bx, bt - 1, BWD, BH + 1, bg=TRACK, radius=0, bindings={"Height": js("return 1 + (100 - %s) * %d / 100;" % (v, BH))})
-        cv["_pv"]["vfrac"] = 0.22
+        cv = rect(name + " copertura", bx, bt - 1, BWD, BH + 1, bg=DOT_OFF, radius=0, bindings={"Height": js("return 1 + (%d - Math.round(%s * %d / 100)) * %.4f;" % (NSEG, v, NSEG, BH / float(NSEG)))})
+        cv["_pv"]["vfrac"] = round(NSEG * 0.22) / float(NSEG)
         cv["_pv"]["top"] = True
         out.append(cv)
+        # righe scure sopra a tutto: dividono la barra in puntini (accesi e spenti)
+        for i in range(NSEG + 1):
+            out.append(rect("%s spazio %02d" % (name, i), bx - 1, bb - i * sh_ - 1, BWD + 2, 2, bg=CARD_BG, radius=0))
         return out
     rpm_bar = grad_bar("Giri barra sinistra", lx) + grad_bar("Giri barra destra", rx)
     it.append(layer("Barra giri", rpm_bar, None, None, vis_js="return $prop('DTPlugin.BarreMarcia') !== false;"))
