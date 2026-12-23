@@ -348,6 +348,11 @@ namespace FedeDashboard
             bridge.Attach("BarrePedali", () => Page.ShowInputs);
             bridge.Attach("BarreMarcia", () => !Page.HideSideBars);
             bridge.Attach("Spie", () => Page.WarnLights);
+            foreach (var rk in RallyKeys)
+            {
+                string q = rk;
+                bridge.Attach("Rally_" + q, () => { string s; return rallyVals.TryGetValue(q, out s) ? s : ""; });
+            }
             bridge.Attach("BarraLeggera", () => Page.LightBar);
             bridge.Attach("Spia_Benzina", () => warnFuel);
             bridge.Attach("Spia_Acqua", () => warnWater);
@@ -667,6 +672,7 @@ namespace FedeDashboard
         {
             try { if (updateTimer != null) updateTimer.Dispose(); } catch { }
             try { if (lmuRest != null) lmuRest.Stop(); } catch { }
+            try { acr.Dispose(); } catch { }
             try { WheelButtons.Pressed -= OnWheelButton; WheelButtons.Stop(); } catch { }
             SaveSettings();
             FedeLog.Write("Chiusura");
@@ -963,6 +969,7 @@ namespace FedeDashboard
                 currentGame = Convert.ToString(bridge.GetPropertyValue("DataCorePlugin.CurrentGame") ?? "");
                 isIRacing = currentGame.Equals("IRacing", StringComparison.OrdinalIgnoreCase);
                 CheckGamePages();
+                try { UpdateRally(); } catch (Exception ex) { if (!rallyErr) { rallyErr = true; FedeLog.Error("dati rally", ex); } }
                 sessionTypeCache = Convert.ToString(bridge.GetPropertyValue("DataCorePlugin.GameData.SessionTypeName") ?? "");
                 if (playerNameCache.Length == 0 || now.Second == 0) playerNameCache = SectorTracker.Str(Raw("CurrentPlayer.mDriverName"));
                 lmuActive = AsBool(GetMember(data, "GameRunning")) && (currentGame.IndexOf("LMU", StringComparison.OrdinalIgnoreCase) >= 0 || Raw("Scoring.mVehicles") != null);
@@ -2935,6 +2942,106 @@ namespace FedeDashboard
         }
 
         volatile int lmuPlace, lmuCars;
+
+        // ---------------------------------------------------------------- DT Rally
+        static readonly string[] RallyKeys = { "Tempo", "TempoTitolo", "Ultimo", "Migliore", "Delta", "DeltaSegno", "Fatti", "Totale", "Mancano", "Media", "Max", "Avanzamento", "GiriPct",
+            "TC", "ABS", "BB", "M1_Nome", "M1", "M1_Colore", "M2_Nome", "M2", "M2_Colore", "M3_Nome", "M3", "M3_Colore",
+            "FL_T", "FL_P", "FL_F", "FL_Colore", "FR_T", "FR_P", "FR_F", "FR_Colore", "RL_T", "RL_P", "RL_F", "RL_Colore", "RR_T", "RR_P", "RR_F", "RR_Colore" };
+        volatile Dictionary<string, string> rallyVals = new Dictionary<string, string>();
+        readonly AcrReader acr = new AcrReader();
+        RallyTracker rally;
+        bool rallyErr;
+        AcrData acrLast;                 // ultimi valori buoni (in pausa il gioco azzera tutto)
+
+        static string RNum(double v, string fmt, string unit) { return double.IsNaN(v) ? "-" : v.ToString(fmt, CultureInfo.InvariantCulture) + unit; }
+        static string RTime(double s) { return s >= 0 ? ValueFormatter.LapTime(s) : "-:--.---"; }
+        static string RLevel(double v) { return double.IsNaN(v) ? "-" : (v <= 0 ? "OFF" : (v <= 1 ? "ON" : v.ToString("0", CultureInfo.InvariantCulture))); }
+        static string TyreBg(double t) { return !(t > 0) ? "#FF242424" : (t < 50 ? "#FF0D47A1" : (t > 105 ? "#FFB71C1C" : "#FF1B5E20")); }
+        static string TempCol(double t, double cold, double hot) { return !(t > 0) ? "#FFFFFFFF" : (t < cold ? "#FF64B5F6" : (t > hot ? "#FFFF5252" : "#FFFFFFFF")); }
+
+        void UpdateRally()
+        {
+            bool isAcr = GameProfile.KeyOf(currentGame) == "ACR";
+            AcrData a = null;
+            if (isAcr) a = acr.Read(); else { acr.Dispose(); acrLast = null; }
+            var v = new Dictionary<string, string>();
+            Func<string, double> gd = n => Num(bridge.GetPropertyValue("DataCorePlugin.GameData." + n));
+            Func<string, double> gs = n => Seconds(bridge.GetPropertyValue("DataCorePlugin.GameData." + n));
+            if (a != null)
+            {
+                if (rally == null) rally = new RallyTracker(System.IO.Path.Combine(FedeLog.Folder, "DTRally"));
+                rally.Update(a);
+                if (!a.Blank)
+                {
+                    if (acrLast == null)
+                        FedeLog.Write("AC Rally: prova " + a.Stage + ", auto " + a.Car + ", orologio " + a.Clock.ToString(CultureInfo.InvariantCulture) + ", metri " + a.Dist.ToString("0", CultureInfo.InvariantCulture) +
+                                      ", acqua " + RNum(a.Water, "0", "") + ", gomma " + RNum(a.TyreT[0], "0", "") + ", psi " + RNum(a.TyreP[0], "0.0", "") + ", freno " + RNum(a.BrakeT[0], "0", "") + ", giri max " + RNum(a.MaxRpm, "0", ""));
+                    acrLast = a;
+                }
+                var p = acrLast ?? a;
+                double done = rally.Done, len = rally.Length;
+                v["Tempo"] = RTime(rally.Time);
+                v["TempoTitolo"] = rally.Finished ? "TEMPO FINALE" : "TEMPO PROVA";
+                v["Ultimo"] = RTime(rally.Last); v["Migliore"] = RTime(rally.Best);
+                double dl = rally.Delta;
+                if (!double.IsNaN(dl))
+                {
+                    v["Delta"] = (dl < 0 ? "-" : "+") + Math.Abs(dl).ToString("0.00", CultureInfo.InvariantCulture);
+                    v["DeltaSegno"] = dl < 0 ? "-1" : "1";
+                }
+                v["Fatti"] = RNum(done / 1000, "0.00", " km");
+                v["Totale"] = double.IsNaN(len) ? "" : "di " + RNum(len / 1000, "0.00", " km");
+                v["Mancano"] = double.IsNaN(len) || double.IsNaN(done) ? "-" : RNum(Math.Max(0, len - done) / 1000, "0.00", " km");
+                if (len > 0 && !double.IsNaN(done)) v["Avanzamento"] = Math.Min(1, done / len).ToString("0.0000", CultureInfo.InvariantCulture);
+                v["Media"] = RNum(rally.Average, "0", ""); v["Max"] = rally.MaxSpeed > 0 ? RNum(rally.MaxSpeed, "0", "") : "-";
+                double rpm = gd("Rpms");
+                if (p.MaxRpm > 1000 && rpm >= 0) v["GiriPct"] = (rpm / p.MaxRpm * 100).ToString("0.0", CultureInfo.InvariantCulture);
+                v["TC"] = RLevel(p.Tc); v["ABS"] = RLevel(p.Abs);
+                v["BB"] = p.BrakeBias > 0 ? RNum(p.BrakeBias <= 1 ? p.BrakeBias * 100 : p.BrakeBias, "0.0", "") : "-";
+                v["M1_Nome"] = "ACQUA"; v["M1"] = RNum(p.Water, "0", "°"); v["M1_Colore"] = TempCol(p.Water, 60, 105);
+                v["M2_Nome"] = "ARIA"; v["M2"] = RNum(p.Air, "0", "°");
+                v["M3_Nome"] = "FONDO"; v["M3"] = RNum(p.Road, "0", "°");
+                for (int i = 0; i < 4; i++)
+                {
+                    v[Wheels[i] + "_T"] = RNum(p.TyreT[i], "0", "°"); v[Wheels[i] + "_Colore"] = TyreBg(p.TyreT[i]);
+                    v[Wheels[i] + "_P"] = p.TyreP[i] > 0 ? RNum(p.TyreP[i], "0.0", " psi") : "-";
+                    v[Wheels[i] + "_F"] = RNum(p.BrakeT[i], "0", "°");
+                }
+            }
+            else
+            {
+                // altri giochi di rally: valori standard di SimHub
+                double pos = gd("TrackPositionPercent"), len = gd("TrackLength");
+                if (pos > 1) pos /= 100;
+                v["Tempo"] = RTime(gs("CurrentLapTime")); v["TempoTitolo"] = "TEMPO PROVA";
+                double l = gs("LastLapTime"), b = gs("BestLapTime");
+                v["Ultimo"] = RTime(l > 0 ? l : double.NaN); v["Migliore"] = RTime(b > 0 ? b : double.NaN);
+                if (pos >= 0)
+                {
+                    pos = Math.Min(1, pos);
+                    v["Avanzamento"] = pos.ToString("0.0000", CultureInfo.InvariantCulture);
+                    if (len > 100) { v["Fatti"] = RNum(len * pos / 1000, "0.00", " km"); v["Totale"] = "di " + RNum(len / 1000, "0.00", " km"); v["Mancano"] = RNum(len * (1 - pos) / 1000, "0.00", " km"); }
+                    else v["Fatti"] = RNum(pos * 100, "0", "%");
+                }
+                double pc = gd("CarSettings_CurrentDisplayedRPMPercent"), rpm = gd("Rpms"), mx = gd("MaxRpm");
+                if (!(pc > 0) && mx > 0) pc = rpm / mx * 100;
+                if (pc >= 0) v["GiriPct"] = pc.ToString("0.0", CultureInfo.InvariantCulture);
+                v["TC"] = RNum(gd("TCLevel"), "0", ""); v["ABS"] = RNum(gd("ABSLevel"), "0", ""); v["BB"] = RNum(gd("BrakeBias"), "0.0", "");
+                double w = gd("WaterTemperature"), o = gd("OilTemperature");
+                v["M1_Nome"] = "ACQUA"; v["M1"] = RNum(w, "0", "°"); v["M1_Colore"] = TempCol(w, 60, 105);
+                v["M2_Nome"] = "OLIO"; v["M2"] = RNum(o, "0", "°"); v["M2_Colore"] = TempCol(o, 60, 120);
+                v["M3_Nome"] = "CARBURANTE"; v["M3"] = RNum(gd("Fuel"), "0.0", " L");
+                string[] wn = { "FrontLeft", "FrontRight", "RearLeft", "RearRight" };
+                for (int i = 0; i < 4; i++)
+                {
+                    double t = gd("TyreTemperature" + wn[i]), pr = gd("TyrePressure" + wn[i]), bt = gd("BrakeTemperature" + wn[i]);
+                    v[Wheels[i] + "_T"] = RNum(t, "0", "°"); v[Wheels[i] + "_Colore"] = TyreBg(t);
+                    v[Wheels[i] + "_P"] = pr > 0 ? RNum(pr, pr < 10 ? "0.00" : "0.0", "") : "-";
+                    v[Wheels[i] + "_F"] = bt > 0 ? RNum(bt, "0", "°") : "-";
+                }
+            }
+            rallyVals = v;
+        }
 
         // ---------------------------------------------------------------- relativo: chi ho vicino in pista (davanti e dietro)
         class RelRow { public string Pos = "", Name = "", NameColor = "#FFFFFFFF", ClsColor = "", Gap = ""; }

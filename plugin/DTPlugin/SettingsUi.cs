@@ -977,7 +977,7 @@ namespace FedeDashboard
                 : dashMode == 1
                 ? "DT LapBox per la RaceSense LapBox 4\" (800x630): in alto le due luci, sotto lo schermo diviso in 2 colonne x 4 righe. " +
                   "Ha le sue pagine (niente avvisi a schermo, ci sono le luci); con i tasti del volante cambiano insieme a quelle della DT Dashboard. In SimHub apri la dashboard \"DT LapBox\" sullo schermo della LapBox."
-                : "La DT Rally non ha pagine da impostare: contagiri a barra, marcia, tempo prova, gomme, motore e aiuti sono fissi. " +
+                : "La DT Rally non ha pagine da impostare: contagiri a barra, marcia, tempo e delta della prova, gomme, motore, aiuti e chilometri sono fissi. " +
                   "Usa gli stessi valori del plugin (scheda Valori) e la schermata di blocco col codice. In SimHub apri la dashboard \"DT Rally\".";
             gameSection.Visibility = Wpf.Visibility(dashMode == 0);
             pageSection.Visibility = Wpf.Visibility(dashMode != 2);

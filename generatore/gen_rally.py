@@ -27,6 +27,10 @@ def rect(name, x, y, w, h, bg=PANEL, radius=8, border=None, bw=2, bind=None):
     return d
 
 
+def image(name, x, y, w, h, img):
+    return G.image(name, x, y, w, h, img)
+
+
 def text(name, x, y, w, h, sample, size, color=WHITE, weight="Bold", ha=1, bind=None):
     d = G.text(name, x, y, w, h, None, sample, size, color, weight=weight, ha=ha)
     if bind:
@@ -35,27 +39,13 @@ def text(name, x, y, w, h, sample, size, color=WHITE, weight="Bold", ha=1, bind=
 
 
 # --- frammenti JS
-RPM_PCT = ("var r = %s; var m = %s; var pc = %s;\r\n"
-           "if (pc == null || pc <= 0) { pc = (m > 0 && r != null) ? r / m * 100 : 0; }\r\n") % (p("Rpms"), p("MaxRpm"), p("CarSettings_CurrentDisplayedRPMPercent"))
+RPM_PCT = "var pc = parseFloat($prop('DTPlugin.Rally_GiriPct'));\r\nif (isNaN(pc)) { pc = 0; }\r\n"
 SHIFT = "var blink = (Math.floor(Date.now() / 90) % 2 == 0);\r\n"
 
 
-def lap_js(prop):
-    return ("var v = %s;\r\nvar s = null;\r\n"
-            "if (typeof v === 'number') { s = v; } else if (v) { try { s = timespantoseconds(v); } catch (e) { s = null; } }\r\n"
-            "if (s == null || isNaN(s) || s <= 0) { return '-:--.---'; }\r\n"
-            "var ms = Math.round(s * 1000);\r\nvar sec = Math.floor(ms / 1000) %% 60, mil = ms %% 1000;\r\n"
-            "return Math.floor(ms / 60000) + ':' + (sec < 10 ? '0' : '') + sec + '.' + (mil < 100 ? (mil < 10 ? '00' : '0') : '') + mil;") % prop
-
-
-def num_js(prop, dec=0, suffix=""):
-    return ("var v = %s;\r\nif (v == null || isNaN(v)) { return '-'; }\r\nreturn (+v).toFixed(%d)%s;"
-            % (prop, dec, (" + '%s'" % suffix) if suffix else ""))
-
-
-def temp_color(prop, cold, hot):
-    return js("var t = %s;\r\nif (t == null || t <= 0) { return '#FF242424'; }\r\nif (t < %d) { return '#FF0D47A1'; }\r\n"
-              "if (t > %d) { return '#FFB71C1C'; }\r\nreturn '#FF1B5E20';" % (prop, cold, hot))
+def rv(key, empty="-"):
+    """Valore gia' pronto dal DT Plugin (per AC Rally letto dalla memoria del gioco, per gli altri da SimHub)."""
+    return js("var v = $prop('DTPlugin.Rally_%s');\r\nreturn (v == null || v === '') ? '%s' : v;" % (key, empty))
 
 
 # ------------------------------------------------------------------ contagiri a barra
@@ -112,69 +102,83 @@ def center():
     return it
 
 
-# ------------------------------------------------------------------ sinistra: tempi e gomme
+# ------------------------------------------------------------------ sinistra: tempi, delta e gomme
 def left():
     x, w = 14, 258
-    it = [rect("Tempo fondo", x, 88, w, 116),
-          text("Tempo etichetta", x + 14, 94, w - 28, 18, "TEMPO PROVA", 13, GREY, "Medium", ha=0),
-          text("Tempo", x + 6, 112, w - 12, 56, "2:14.873", 46, WHITE, "Black", bind={"Text": js(lap_js(p("CurrentLapTime")))}),
-          text("Ultimo etichetta", x + 14, 172, 60, 22, "ULTIMO", 11, GREY, "Medium", ha=0),
-          text("Ultimo", x + 70, 170, w - 84, 26, "4:02.115", 19, WHITE, "Bold", ha=2, bind={"Text": js(lap_js(p("LastLapTime")))}),
-          rect("Migliore fondo", x, 210, w, 44),
-          text("Migliore etichetta", x + 14, 210, 80, 44, "MIGLIORE", 11, GREY, "Medium", ha=0),
-          text("Migliore", x + 90, 210, w - 104, 44, "3:58.402", 22, "#FFD500F9", "Bold", ha=2, bind={"Text": js(lap_js(p("BestLapTime")))}),
-          rect("Gomme fondo", x, 260, w, 166),
-          text("Gomme etichetta", x + 14, 264, w - 28, 18, "GOMME °C", 13, GREY, "Medium", ha=0)]
-    cw_, ch_ = (w - 30) / 2, 62
-    for i, (k, lab) in enumerate((("FrontLeft", "AS"), ("FrontRight", "AD"), ("RearLeft", "PS"), ("RearRight", "PD"))):
-        cx_ = x + 10 + (i % 2) * (cw_ + 10)
-        cy_ = 288 + (i // 2) * (ch_ + 8)
-        prop = p("TyreTemperature" + k)
-        it.append(rect("Gomma " + lab, cx_, cy_, cw_, ch_, bg="#FF1B5E20", radius=8, bind={"BackgroundColor": temp_color(prop, 50, 105)}))
-        it.append(text("Gomma %s valore" % lab, cx_, cy_ + 4, cw_, 40, "78", 32, WHITE, "Black", bind={"Text": js(num_js(prop))}))
-        it.append(text("Gomma %s nome" % lab, cx_, cy_ + 42, cw_, 16, lab, 11, "#CCFFFFFF", "Medium"))
+    sg = "var s = $prop('DTPlugin.Rally_DeltaSegno');\r\n"
+    hw = (w - 6) / 2.0
+    it = [rect("Tempo fondo", x, 88, w, 72),
+          text("Tempo etichetta", x + 12, 92, w - 24, 17, "TEMPO PROVA", 13, GREY, "Medium", ha=0, bind={"Text": rv("TempoTitolo", "TEMPO PROVA")}),
+          text("Tempo", x + 4, 107, w - 8, 52, "2:14.873", 46, WHITE, "Black", bind={"Text": rv("Tempo", "-:--.---")}),
+          # delta sul tuo miglior tempo: tutto verde se sei sotto, tutto rosso se sei sopra
+          rect("Delta fondo", x, 166, w, 46, bg=GREEN, bind={"BackgroundColor": js(sg + "return s == '-1' ? '%s' : (s == '1' ? '%s' : '%s');" % (GREEN, RED, PANEL))}),
+          text("Delta", x, 166, w, 46, "-0.85", 36, "#FF000000", "Black", bind={"Text": rv("Delta", "DELTA -"), "TextColor": js(sg + "return s == '-1' ? '#FF000000' : (s == '1' ? '#FFFFFFFF' : '%s');" % DIM)})]
+    for i, (nm, key, sample, col) in enumerate((("ULTIMO", "Ultimo", "4:02.115", WHITE), ("MIGLIORE", "Migliore", "3:58.402", "#FFD500F9"))):
+        bx = x + i * (hw + 6)
+        it += [rect(nm + " fondo", bx, 218, hw, 46),
+               text(nm + " etichetta", bx, 220, hw, 15, nm, 11, GREY, "Medium"),
+               text(nm, bx, 233, hw, 30, sample, 22, col, "Bold", bind={"Text": rv(key, "-:--.---")})]
+    # gomme: temperatura grande, a destra pressione e temperatura del freno
+    th = 75
+    smp = {"FL": ("78°", "27.8 psi", "412°"), "FR": ("81°", "28.1 psi", "420°"), "RL": ("74°", "27.2 psi", "265°"), "RR": ("76°", "27.5 psi", "270°")}
+    for i, (k, lab) in enumerate((("FL", "AS"), ("FR", "AD"), ("RL", "PS"), ("RR", "PD"))):
+        cx_ = x + (i % 2) * (hw + 6)
+        cy_ = 270 + (i // 2) * (th + 6)
+        t, pr, fr = smp[k]
+        it.append(rect("Gomma " + lab, cx_, cy_, hw, th, bg="#FF1B5E20", bind={"BackgroundColor": js("var c = $prop('DTPlugin.Rally_%s_Colore');\r\nreturn c ? c : '#FF242424';" % k)}))
+        it.append(text("Gomma %s nome" % lab, cx_ + 7, cy_ + 4, 30, 14, lab, 11, "#CCFFFFFF", "Medium", ha=0))
+        it.append(text("Gomma %s temperatura" % lab, cx_, cy_ + 6, hw, 38, t, 32, WHITE, "Black", bind={"Text": rv(k + "_T")}))
+        it.append(text("Gomma %s pressione" % lab, cx_ + 7, cy_ + 48, hw * 0.55, 20, pr, 14, WHITE, "Bold", ha=0, bind={"Text": rv(k + "_P")}))
+        it.append(image("Gomma %s freno icona" % lab, cx_ + hw - 58, cy_ + 50, 16, 16, "dt-ico-freno"))
+        it.append(text("Gomma %s freno" % lab, cx_ + hw - 44, cy_ + 48, 38, 20, fr, 14, WHITE, "Bold", ha=2, bind={"Text": rv(k + "_F")}))
     return it
 
 
-# ------------------------------------------------------------------ destra: motore e aiuti
+# ------------------------------------------------------------------ destra: motore, aiuti e prova
 def right():
     x, w = 578, 258
-    rows = [("ACQUA", p("WaterTemperature"), 0, "°", (60, 105), "88°"),
-            ("OLIO", p("OilTemperature"), 0, "°", (60, 120), "96°"),
-            ("CARBURANTE", p("Fuel"), 1, " L", None, "38.5 L")]
-    it = [rect("Motore fondo", x, 88, w, 166)]
-    for i, (lab, prop, dec, suf, thr, sample) in enumerate(rows):
-        y = 96 + i * 52
-        it.append(text("%s etichetta" % lab, x + 14, y, 130, 46, lab, 14, GREY, "Medium", ha=0))
-        b = {"Text": js(num_js(prop, dec, suf))}
-        if thr:
-            b["TextColor"] = js("var t = %s;\r\nif (t == null || t <= 0) { return '#FFFFFFFF'; }\r\nif (t < %d) { return '#FF64B5F6'; }\r\n"
-                                "if (t > %d) { return '#FFFF5252'; }\r\nreturn '#FFFFFFFF';" % (prop, thr[0], thr[1]))
-        it.append(text("%s valore" % lab, x + 120, y, w - 134, 46, sample, 30, WHITE, "Black", ha=2, bind=b))
+    it = [rect("Motore fondo", x, 88, w, 124)]
+    for i, (lab, sample) in enumerate((("ACQUA", "88°"), ("ARIA", "17°"), ("FONDO", "24°"))):
+        y = 91 + i * 39
+        k = "M%d" % (i + 1)
+        it.append(text("Riga %d etichetta" % (i + 1), x + 12, y, 140, 39, lab, 13, GREY, "Medium", ha=0, bind={"Text": rv(k + "_Nome", "")}))
+        it.append(text("Riga %d valore" % (i + 1), x + 136, y, w - 148, 39, sample, 28, WHITE, "Black", ha=2, bind={
+            "Text": rv(k), "TextColor": js("var c = $prop('DTPlugin.Rally_%s_Colore');\r\nreturn c ? c : '#FFFFFFFF';" % k)}))
+        if i:
+            it.append(rect("Riga %d linea" % (i + 1), x + 12, y, w - 24, 1, bg="#FF2A2A2A", radius=0))
     # aiuti: TC, ABS, ripartitore
-    bx, bw_, gap = x, (w - 16) / 3, 8
-    for i, (lab, prop, dec) in enumerate((("TC", p("TCLevel"), 0), ("ABS", p("ABSLevel"), 0), ("BB", p("BrakeBias"), 1))):
-        cx_ = bx + i * (bw_ + gap)
-        it.append(rect("%s fondo" % lab, cx_, 260, bw_, 80))
-        it.append(text("%s etichetta" % lab, cx_, 264, bw_, 18, lab, 13, GREY, "Medium"))
-        it.append(text("%s valore" % lab, cx_, 282, bw_, 52, "56.0" if lab == "BB" else "3", 36 if lab != "BB" else 28, YELLOW if lab != "BB" else WHITE, "Black",
-                       bind={"Text": js(num_js(prop, dec))}))
-    # avanzamento prova (percentuale)
-    it.append(rect("Prova fondo", x, 346, w, 80))
-    it.append(text("Prova etichetta", x + 14, 350, 140, 18, "PROVA", 13, GREY, "Medium", ha=0))
-    it.append(text("Prova valore", x + 14, 366, w - 28, 56, "64%", 44, TEAL, "Black", ha=2,
-                   bind={"Text": js("var v = %s;\r\nif (v == null || isNaN(v)) { return '-'; }\r\nif (v <= 1) { v = v * 100; }\r\nreturn Math.round(Math.max(0, Math.min(100, v))) + '%%';" % p("TrackPositionPercent"))}))
+    gap = 6
+    bw_ = (w - 2 * gap) / 3.0
+    for i, (lab, sample) in enumerate((("TC", "OFF"), ("ABS", "OFF"), ("BB", "56.0"))):
+        cx_ = x + i * (bw_ + gap)
+        it.append(rect("%s fondo" % lab, cx_, 218, bw_, 66))
+        it.append(text("%s etichetta" % lab, cx_, 221, bw_, 16, lab, 12, GREY, "Medium"))
+        it.append(text("%s valore" % lab, cx_, 236, bw_, 44, sample, 28, YELLOW if lab != "BB" else WHITE, "Black", bind={"Text": rv(lab)}))
+    # prova: chilometri fatti, totali e che mancano; media e velocita' massima
+    it.append(rect("Prova fondo", x, 290, w, 136))
+    it.append(text("Prova etichetta", x + 12, 294, 100, 17, "PROVA", 13, GREY, "Medium", ha=0))
+    it.append(text("Prova totale", x + 112, 294, w - 124, 17, "di 5.53 km", 13, GREY, "Medium", ha=2, bind={"Text": rv("Totale", "")}))
+    it.append(text("Prova fatti", x + 8, 311, w - 16, 54, "3.42 km", 44, TEAL, "Black", bind={"Text": rv("Fatti")}))
+    it.append(rect("Prova linea", x + 12, 369, w - 24, 1, bg="#FF2A2A2A", radius=0))
+    cw_ = w / 3.0
+    for i, (lab, key, sample) in enumerate((("MANCANO", "Mancano", "2.11 km"), ("MEDIA KM/H", "Media", "96"), ("MAX KM/H", "Max", "171"))):
+        it.append(text("%s etichetta" % lab, x + i * cw_, 374, cw_, 15, lab, 10, GREY, "Medium"))
+        it.append(text("%s valore" % lab, x + i * cw_, 389, cw_, 32, sample, 19, WHITE, "Bold", bind={"Text": rv(key)}))
     return it
 
 
 # ------------------------------------------------------------------ barra di avanzamento della prova
 def progress():
     x, y, w, h = 14, 440, W - 28, 26
-    pos = ("var v = %s;\r\nif (v == null || isNaN(v)) { v = 0; }\r\nif (v > 1) { v = v / 100; }\r\nv = Math.max(0, Math.min(1, v));\r\n" % p("TrackPositionPercent"))
+    pos = "var v = parseFloat($prop('DTPlugin.Rally_Avanzamento'));\r\nif (isNaN(v)) { v = 0; }\r\nv = Math.max(0, Math.min(1, v));\r\n"
     it = [rect("Avanzamento fondo", x, y, w, h, bg="#FF161616", radius=13),
           rect("Avanzamento", x, y, w, h, bg="#FF00897B", radius=13, bind={"Width": js(pos + "return Math.max(%d, %d * v);" % (h, w))})]
+    it[-1]["_pv"]["hfrac"] = 0.62
     for i in range(1, 4):  # tacche a 25/50/75%
         it.append(rect("Tacca %d" % i, x + w * i / 4 - 1, y + 4, 2, h - 8, bg="#55FFFFFF", radius=1))
+    it.append(text("Avanzamento percentuale", x + 12, y, 80, h, "62%", 13, WHITE, "Bold", ha=0, bind={
+        "Text": js("var v = parseFloat($prop('DTPlugin.Rally_Avanzamento'));\r\nreturn isNaN(v) ? 'La lunghezza si vede dopo il primo arrivo' : Math.round(v * 100) + '%';")}))
+    it[-1]["Width"] = 320.0
     it.append(text("Arrivo", x + w - 70, y, 62, h, "ARRIVO", 11, "#AAFFFFFF", "Bold", ha=2))
     return it
 
@@ -208,8 +212,8 @@ def write(out_dir):
         shutil.rmtree(folder)
     os.makedirs(os.path.join(folder, "_SHFonts"))
     doc, meta = build()
-    with open(os.path.join(folder, NAME + ".djson"), "w", encoding="utf-8") as f:
-        f.write(json.dumps(G.strip(doc), ensure_ascii=False, separators=(",", ":")))
+    import icons
+    G.write_docs(folder, {NAME + ".djson": doc}, icons.all_icons())
     with open(os.path.join(folder, NAME + ".djson.metadata"), "w", encoding="utf-8") as f:
         json.dump(meta, f, ensure_ascii=False, indent=2)
     G.write_thumbs(folder, NAME, doc, {})

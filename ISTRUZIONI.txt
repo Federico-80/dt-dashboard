@@ -141,8 +141,11 @@ DT Rally (dashboard semplificata per i rally):
  Nel pacchetto c'è anche "DT Rally.simhubdash": doppio clic per importarla, poi sceglila in SimHub
  per lo schermo quando corri nei rally (AC Rally, EA WRC, DiRT Rally, RBR).
  Contagiri a barra in alto che parte dai lati e si chiude al centro (lampeggia blu quando devi cambiare), marcia e velocità al centro,
- barre di freno e gas, avviso freno a mano, tempo prova, ultimo e migliore, gomme, acqua, olio,
- carburante, TC/ABS/ripartitore e avanzamento della prova. Si aggiorna insieme al plugin.
+ barre di freno e gas, tempo prova, ultimo e migliore, delta (tutto verde / tutto rosso), gomme con pressione e freni,
+ motore, TC/ABS/ripartitore, chilometri fatti e che mancano, media e velocità massima.
+ AC Rally: i dati arrivano direttamente dal gioco. Il miglior tempo per auto e prova lo salva il plugin; delta, lunghezza
+ e avanzamento compaiono dopo il primo arrivo su quella prova. Olio, danni, usura e freno a mano il gioco non li dà.
+ Si aggiorna insieme al plugin.
 
 DT LapBox (per la RaceSense LapBox 4"):
  Nel pacchetto c'è anche "DT LapBox.simhubdash": doppio clic per importarla, poi sceglila in SimHub
