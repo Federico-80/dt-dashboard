@@ -1,5 +1,5 @@
 {
-  "version": "2.39",
-  "notes": "Riquadro marcia: giri sfumati dal bianco al rosso ai lati, acceleratore e freno orizzontali sotto (opzione della pagina)",
-  "date": "2026-12-19"
+  "version": "2.40",
+  "notes": "Delta tutto verde o rosso, nuova scheda Relativo, spie sotto il delta, barra in basso leggera, giri a puntini dal nero al rosso",
+  "date": "2026-12-23"
 }
