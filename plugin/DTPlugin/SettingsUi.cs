@@ -667,6 +667,7 @@ namespace FedeDashboard
             updating = true;
             try
             {
+                if (dashMode == 2 && S.ProfileGame != "ACR") dashMode = 0;    // e' partito un altro gioco: le pagine non sono piu' quelle rally
                 BuildPageKeys();
                 var p = Page;
                 // gioco: quello scelto qui, oppure (se le pagine sono cambiate da sole) quello in uso
@@ -693,7 +694,7 @@ namespace FedeDashboard
                 chkSpie.IsChecked = p.WarnLights;
                 chkLightBar.IsChecked = p.LightBar;
                 if (dashMode == 1) { BuildLapBoxButtons(); DrawLapBoxPreview(); }
-                else if (dashMode == 0) { BuildLayoutButtons(); DrawPreview(); }
+                else { BuildLayoutButtons(); DrawPreview(); }
                 BuildPicker();
             }
             catch (Exception ex)
@@ -961,14 +962,20 @@ namespace FedeDashboard
         void BuildDashSel()
         {
             dashSel.Children.Clear();
-            string[] names = { "DT Dashboard (5\")", "DT LapBox (4\")", "DT Rally" };
+            string[] names = { "DT Dashboard (5\")", "DT LapBox (4\")", "Rally (AC Rally)" };
             for (int i = 0; i < names.Length; i++)
             {
                 int v = i;
                 dashSel.Children.Add(Seg(names[i], dashMode == i, true, () =>
                 {
                     if (dashMode == v) return;
+                    int before = dashMode;
                     dashMode = v; selKind = ""; selIndex = -1;
+                    // Rally = le pagine di AC Rally; tornando alla DT Dashboard si rivedono quelle di tutti i giochi
+                    bool sw = false;
+                    if (v == 2) { S.EnsureRallyPages(); if (!S.HasProfile("ACR")) S.CreateProfile("ACR"); sw = S.SwitchProfile("ACR"); }
+                    else if (v == 0 && before == 2) sw = S.SwitchProfile("");
+                    if (v == 2 || sw) { uiGame = S.ProfileGame; plugin.SetActivePage(S.ActivePage, false); Changed(); }
                     root.Dispatcher.BeginInvoke(new Action(RefreshAll));
                 }));
             }
@@ -977,14 +984,15 @@ namespace FedeDashboard
                 : dashMode == 1
                 ? "DT LapBox per la RaceSense LapBox 4\" (800x630): in alto le due luci, sotto lo schermo diviso in 2 colonne x 4 righe. " +
                   "Ha le sue pagine (niente avvisi a schermo, ci sono le luci); con i tasti del volante cambiano insieme a quelle della DT Dashboard. In SimHub apri la dashboard \"DT LapBox\" sullo schermo della LapBox."
-                : "La DT Rally non ha pagine da impostare: contagiri a barra, marcia, tempo e delta della prova, gomme, motore, aiuti e chilometri sono fissi. " +
-                  "Usa gli stessi valori del plugin (scheda Valori) e la schermata di blocco col codice. In SimHub apri la dashboard \"DT Rally\".";
+                : "Pagine per AC Rally: si modificano come quelle normali e si vedono nella dashboard \"DT Dashboard\", che le mette da sola quando avvii AC Rally. " +
+                  "Le schede dei rally sono nella categoria Rally; le altre (tempi, delta, gomme, temperature) con AC Rally prendono i dati dal gioco. " +
+                  "La vecchia \"DT Rally\", con tutto fisso, resta disponibile in SimHub.";
             gameSection.Visibility = Wpf.Visibility(dashMode == 0);
-            pageSection.Visibility = Wpf.Visibility(dashMode != 2);
-            mainLayout.Visibility = Wpf.Visibility(dashMode == 0);
+            pageSection.Visibility = Wpf.Visibility(true);
+            mainLayout.Visibility = Wpf.Visibility(dashMode != 1);
             lbLayout.Visibility = Wpf.Visibility(dashMode == 1);
-            previewHead.Visibility = Wpf.Visibility(dashMode != 2);
-            previewArea.Visibility = Wpf.Visibility(dashMode != 2);
+            previewHead.Visibility = Wpf.Visibility(true);
+            previewArea.Visibility = Wpf.Visibility(true);
             preview.Width = dashMode == 1 ? Catalog.LapBoxWidth : 850;
             preview.Height = dashMode == 1 ? Catalog.LapBoxHeight : 480;
         }
@@ -2419,7 +2427,7 @@ namespace FedeDashboard
             var list = PagesList;
             PageSettings np = duplicate
                 ? Page.Clone(Page.Name + " (copia)")
-                : (dashMode == 1 ? Catalog.DefaultLapBoxPages()[0] : Catalog.DefaultPages()[0]).Clone("Pagina " + (list.Count + 1));
+                : (dashMode == 1 ? Catalog.DefaultLapBoxPages()[0] : dashMode == 2 ? Catalog.DefaultRallyPages()[0] : Catalog.DefaultPages()[0]).Clone("Pagina " + (list.Count + 1));
             np.AutoPractice = np.AutoQualify = np.AutoRace = false;
             np.Normalize();
             list.Add(np);

@@ -137,6 +137,12 @@ Codice di accesso:
  Il PC resta sbloccato. Se il codice viene revocato, plugin e dash si bloccano di nuovo.
  Senza codice la dashboard mostra "DT DASHBOARD BLOCCATA". Gli aggiornamenti funzionano lo stesso.
 
+RALLY nella DT Dashboard (AC Rally), con pagine da comporre come le altre:
+ In SimHub apri la "DT Dashboard": quando parte AC Rally mette da sola la pagina "Prova".
+ Si modifica in DT Plugin > Pagine e layout > Dashboard: "Rally (AC Rally)": griglia, schede, barra in basso, pedali, LED.
+ Schede nuove nella categoria Rally: tempo prova, chilometri, avanzamento, temperature, velocità media e massima.
+ Sotto il delta: i 3 terzi della prova (verde = guadagnato sul tuo migliore, giallo = perso).
+
 DT Rally (dashboard semplificata per i rally):
  Nel pacchetto c'è anche "DT Rally.simhubdash": doppio clic per importarla, poi sceglila in SimHub
  per lo schermo quando corri nei rally (AC Rally, EA WRC, DiRT Rally, RBR).

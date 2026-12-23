@@ -1109,8 +1109,82 @@ def relative_items(card, w, h):
     return it
 
 
+def rally_items(card, w, h):
+    """Schede dei rally: tempo della prova, chilometri, barra di avanzamento (valori DTPlugin.Rally_*, pronti dal plugin)."""
+    kind = card["kind"]
+    rv = lambda k, d="-": js("var v = $prop('DTPlugin.Rally_%s');\r\nreturn (v == null || v === '') ? '%s' : v;" % (k, d))
+    pos = "var v = parseFloat($prop('DTPlugin.Rally_Avanzamento'));\r\nif (isNaN(v)) { v = 0; }\r\nv = Math.max(0, Math.min(1, v));\r\n"
+    pct = js("var v = parseFloat($prop('DTPlugin.Rally_Avanzamento'));\r\nreturn isNaN(v) ? '-' : Math.round(v * 100) + '%';")
+
+    def bar(x, y, bw, bh):
+        o = [rect("Avanzamento fondo", x, y, bw, bh, bg=TRACK, radius=min(6, bh / 2)),
+             rect("Avanzamento", x, y, bw, bh, bg="#FF00B8A0", radius=min(6, bh / 2), bindings={"Width": js(pos + "return %d * v;" % bw)}, pv=dict(hfrac=0.62))]
+        for i in range(1, 4):
+            o.append(rect("Tacca %d" % i, x + bw * i / 4.0 - 1, y, 2, bh, bg=CARD_BG, radius=0))
+        return o
+
+    it = [frame_rect(w, h, card.get("color", FRAME))]
+    lg = 0
+    if h >= 60:
+        lfs = clamp(int(min(h * (0.2 if h < 100 else 0.1), 16)), 9, 16)
+        lg = legend(it, w, h, card["title"], lfs, label_color(card.get("color", FRAME)),
+                    bind_text=rv("TempoTitolo", "TEMPO PROVA") if kind == "rally_time" else None)
+    y0, ih = lg * 0.8, h - lg * 0.8 - 5
+    if kind == "rally_time":
+        two = ih >= 80
+        th = ih * (0.56 if two else 1)
+        it.append(text("Tempo", 5, y0, w - 10, th, None, "2:14.873", fit(w - 16, th, 8, 0.86, 0.6), WHITE, weight="Black", bindings={"Text": rv("Tempo", "-:--.---")}))
+        if two:
+            y1 = y0 + th
+            rh = ih - th
+            lh = clamp(rh * 0.3, 9, 17)
+            vfs = fit(w / 2.0 - 14, rh - lh, 8, 0.8, 0.6)
+            it.append(hdiv("Divisore tempi", w * 0.07, y1, w * 0.86))
+            it.append(vdiv("Divisore", w / 2.0, y1 + rh * 0.2, rh * 0.6))
+            for i, (nm, k, s_, c_) in enumerate((("ULTIMO", "Ultimo", "4:02.115", WHITE), ("MIGLIORE", "Migliore", "3:58.402", PURPLE))):
+                bx = 4 + i * (w - 8) / 2.0
+                gy = y1 + max(0, (rh - lh - vfs * 1.1) / 2.0)
+                it.append(text(nm + " etichetta", bx, gy, (w - 8) / 2.0, lh, None, nm, int(lh * 0.75), GREY, weight="Medium"))
+                it.append(text(nm, bx, gy + lh, (w - 8) / 2.0, vfs * 1.15, None, s_, vfs, c_, bindings={"Text": rv(k, "-:--.---")}))
+        return it
+    if kind == "rally_bar" or ih < 70:
+        # percentuale (o chilometri) a sinistra, barra a destra; se e' stretto la barra va sotto
+        km = kind == "rally_km"
+        val, smp, n = (rv("Fatti"), "3.42 km", 7) if km else (pct, "62%", 4)
+        if w >= 4.2 * h and h < 120:
+            tw = min(w * 0.3, ih * n * 0.55)
+            it.append(text("Prova valore", 8, y0, tw, ih, None, smp, fit(tw - 4, ih, n, 0.8, 0.6), WHITE, weight="Black", bindings={"Text": val}))
+            bh = clamp(ih * 0.34, 6, 26)
+            it += bar(tw + 18, y0 + (ih - bh) / 2.0, w - tw - 32, bh)
+        else:
+            bh = clamp(ih * 0.13, 5, 20)
+            it.append(text("Prova valore", 5, y0, w - 10, ih - bh - 5, None, smp, fit(w - 14, ih - bh - 5, n, 0.82, 0.6), WHITE, weight="Black", bindings={"Text": val}))
+            it += bar(10, h - bh - 9, w - 20, bh)
+        return it
+    # chilometri completo: fatti / totali, barra, mancano + media + massima
+    kh = ih * 0.46
+    kfs = fit(w * 0.6, kh, 7, 0.84, 0.6)
+    it.append(text("Fatti", 6, y0, w * 0.62, kh, None, "3.42 km", kfs, "#FF1DE9B6", weight="Black", bindings={"Text": rv("Fatti")}))
+    it.append(text("Totale", w * 0.62, y0, w * 0.38 - 12, kh, None, "di 5.53 km", fit(w * 0.36 - 8, kh * 0.5, 10, 0.8, 0.56), GREY, weight="Medium", ha=2, bindings={"Text": rv("Totale", "")}))
+    bh = clamp(ih * 0.09, 6, 18)
+    by = y0 + kh + 1
+    it += bar(12, by, w - 24, bh)
+    sy = by + bh + 3
+    sh_ = h - 5 - sy
+    lh = clamp(sh_ * 0.32, 9, 17)
+    cw_ = (w - 8) / 3.0
+    vfs = fit(cw_ - 6, sh_ - lh, 7, 0.86, 0.56)
+    gy = sy + max(0, (sh_ - lh - vfs * 1.15) / 2.0)
+    for i, (nm, k, s_) in enumerate((("MANCANO", "Mancano", "2.11 km"), ("MEDIA KM/H", "Media", "96"), ("MAX KM/H", "Max", "171"))):
+        it.append(text(nm + " etichetta", 4 + i * cw_, gy, cw_, lh, None, nm, min(int(lh * 0.75), int(cw_ / (10 * 0.62))), GREY, weight="Medium"))
+        it.append(text(nm, 4 + i * cw_, gy + lh, cw_, vfs * 1.2, None, s_, vfs, WHITE, bindings={"Text": rv(k)}))
+    return it
+
+
 def card_items(card, w, h):
     kind = card["kind"]
+    if kind.startswith("rally_"):
+        return rally_items(card, w, h)
     if kind == "relative":
         r = relative_items(card, w, h)
         return r if r and r[0].get("Name") == "Cornice" else [frame_rect(w, h, card.get("color", FRAME))] + r
@@ -1508,9 +1582,9 @@ def tyres3_items(ix, iy, iw, ih):
             items.append(rr)
         # usura al centro del disegno
         lw_, lh_ = gw * 0.86, clamp(gh * 0.24, 12, 28)
-        items.append(rect("Gomma %s usura fondo" % k, gx + (gw - lw_) / 2, gy + (gh - lh_) / 2, lw_, lh_, bg="#F0000000", radius=int(lh_ / 3)))
+        items.append(rect("Gomma %s usura fondo" % k, gx + (gw - lw_) / 2, gy + (gh - lh_) / 2, lw_, lh_, bg="#F0000000", radius=int(lh_ / 3), bindings={"Visible": js("var u = fd('TyreW%s');\r\nreturn u && u !== '-';" % k)}))
         items.append(text("Gomma %s usura" % k, gx + (gw - lw_) / 2, gy + (gh - lh_) / 2, lw_, lh_, ch_val("TyreW" + k), CH["TyreW" + k][7],
-                          fit(lw_ - 4, lh_, 4, 0.78), WHITE, weight="Bold", bindings={"TextColor": js("return '#FFFFFFFF';")}))
+                          fit(lw_ - 4, lh_, 4, 0.78), WHITE, weight="Bold", bindings={"TextColor": js("return '#FFFFFFFF';"), "Visible": js("var u = fd('TyreW%s');\r\nreturn u && u !== '-';" % k)}))
         # colonna dei numeri
         nx = x0 + pad if left else gx + gw + pad
         nw = bw_ - gw - 3 * pad

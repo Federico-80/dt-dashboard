@@ -168,9 +168,26 @@ namespace FedeDashboard
                 double m = far - start;
                 if (m - cur[cur.Count - 1][0] >= Step) cur.Add(new[] { m, c });
                 Delta = best != null && m > 1 ? c - At(best, m) : double.NaN;
+                if (m < Length - 40) Thirds(m, c);
             }
             else if (d.Dist > frozenDist + FinishRoll && far - start > 300) Finish(c);
             lastClock = c;
+        }
+
+        // terzi della prova (le 3 barre sotto il delta): verde = guadagnato sul migliore, giallo = perso
+        readonly double[] thirdDelta = { double.NaN, double.NaN, double.NaN };
+        void Thirds(double m, double t)
+        {
+            if (best == null || !(Length > 0)) return;
+            for (int k = 0; k < 3; k++)
+                if (double.IsNaN(thirdDelta[k]) && m >= Length * (k + 1) / 3 - (k == 2 ? 30 : 0)) thirdDelta[k] = t - At(best, m);
+        }
+        public string ThirdColor(int k)
+        {
+            double d = thirdDelta[k];
+            if (double.IsNaN(d)) return "";
+            if (k > 0 && !double.IsNaN(thirdDelta[k - 1])) d -= thirdDelta[k - 1];
+            return d <= 0 ? "#FF00E676" : "#FFFFD600";
         }
 
         void Finish(double t)
@@ -178,6 +195,7 @@ namespace FedeDashboard
             finished = true; running = false;
             Time = t; Last = t;
             double m = far - start;
+            Thirds(Math.Max(m, Length), t);
             if (cur[cur.Count - 1][0] < m) cur.Add(new[] { m, t });
             Length = m;
             Delta = double.IsNaN(Best) ? double.NaN : t - Best;
@@ -187,7 +205,7 @@ namespace FedeDashboard
 
         void ResetRun()
         {
-            running = finished = false; cur = new List<double[]>(); maxV = 0; Delta = double.NaN; Time = double.NaN; far = double.IsNaN(start) ? 0 : start;
+            running = finished = false; for (int k = 0; k < 3; k++) thirdDelta[k] = double.NaN; cur = new List<double[]>(); maxV = 0; Delta = double.NaN; Time = double.NaN; far = double.IsNaN(start) ? 0 : start;
         }
 
         static double At(double[][] a, double x)

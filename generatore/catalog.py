@@ -109,6 +109,11 @@ CHANNELS += [
     ("P2P",         "PUSH TO PASS",    "@p2p",          "num",    1, "s", 5, "12.4s"),
     ("P2PPct",      "P2P %",           "@p2p_pct",      "num",    0, "%", 4, "83%"),
     ("P2PState",    "STATO P2P",       "@p2p_stato",    "text",   0, "",  6, "PRONTO"),
+    # rally: chilometri della prova e velocita'
+    ("RKm",         "KM FATTI",        "@rally_Fatti",   "text",  0, "",  7, "3.42 km"),
+    ("RLeft",       "MANCANO",         "@rally_Mancano", "text",  0, "",  7, "2.11 km"),
+    ("RAvg",        "MEDIA KM/H",      "@rally_Media",   "text",  0, "",  4, "96"),
+    ("RMax",        "MAX KM/H",        "@rally_Max",     "text",  0, "",  4, "171"),
 ]
 for i in range(1, 7):
     CHANNELS.append(("Custom%d" % i, "PERS. %d" % i, "", "num", 1, "", 6, "-"))
@@ -224,6 +229,15 @@ CARDS += [
          fill="#FF00838F", fill_ch="P2P", color=FRAME),
     single("Push to pass (secondi)", "P2P", CYAN),
     dict(name="Relativo (auto vicine in pista)", kind="relative", title="RELATIVO", color=FRAME),
+    dict(name="Tempo prova (con ultimo e migliore)", kind="rally_time", title="TEMPO PROVA", color=FRAME),
+    dict(name="Chilometri prova (completo)", kind="rally_km", title="PROVA", color=FRAME),
+    dict(name="Avanzamento prova (barra)", kind="rally_bar", title="PROVA", color=FRAME),
+    dict(name="Temperature (acqua, aria, fondo)", kind="iconrow", title="TEMPERATURE", color=FRAME,
+         entries=[("dt-ico-acqua", "WaterTemp"), ("dt-ico-aria", "AirTemp"), ("dt-ico-pista", "TrackTemp")]),
+    single("Chilometri fatti", "RKm"),
+    single("Chilometri che mancano", "RLeft"),
+    single("Velocità media", "RAvg"),
+    single("Velocità massima", "RMax"),
 ]
 
 CARD_INDEX = {c["name"]: i for i, c in enumerate(CARDS)}
@@ -248,6 +262,8 @@ CATEGORIES = [
     ("Motore e pedali", ["Pedali", "Velocità", "Giri motore", "Motore (acqua/olio)"]),
     ("Meteo", ["Meteo", "Temperatura aria", "Temperatura pista", "Previsioni meteo"]),
     ("Sosta e danni (LMU)", ["Sosta (tempi stimati da LMU)", "Tempo sosta totale", "Danni sospensioni", "Danni (aero e motore)", "Usura freni", "Gomme nuove rimaste", "Track limits", "Batteria", "Posizione dopo il box"]),
+    ("Rally", ["Tempo prova (con ultimo e migliore)", "Chilometri prova (completo)", "Avanzamento prova (barra)", "Temperature (acqua, aria, fondo)",
+               "Chilometri fatti", "Chilometri che mancano", "Velocità media", "Velocità massima"]),
     ("Personalizzati", ["Personalizzato %d" % i for i in range(1, 7)]),
 ]
 _cat_all = [n for _, ns in CATEGORIES for n in ns]
@@ -418,6 +434,17 @@ DEFAULT_PAGES = [
          R=_slots(["Carburante", "Carburante (litri)", "Carburante (giri)", "Consumo medio", "Tempo rimasto"]),
          T=_slots(["TC", "ABS", "Ripartizione freno (BB)", "Mappa motore", "Carburante (giri)"]),
          C=_slots(["Distacco avanti", "Distacco dietro", "Ora"]),
+         SL=BAR_INDEX["Vuoto"], SR=BAR_INDEX["Vuoto"]),
+]
+
+
+# pagine pronte per i rally (AC Rally): si mettono da sole la prima volta, poi si cambiano come le altre
+RALLY_PAGES = [
+    dict(name="Prova", frame=1, grid_l=1, grid_r=9, toolbar=3, center=1, extra="ShowInputs = true, LightBar = true",
+         L=_slots(["Tempo prova (con ultimo e migliore)", "Gomme (tutto in uno: temperatura, pressione, usura, freni)"]),
+         R=_slots(["Chilometri prova (completo)", "Giro stimato"]),
+         T=_slots(["TC", "ABS", "Ripartizione freno (BB)"]),
+         C=_slots(["Temperature (acqua, aria, fondo)", "Ora"]),
          SL=BAR_INDEX["Vuoto"], SR=BAR_INDEX["Vuoto"]),
 ]
 

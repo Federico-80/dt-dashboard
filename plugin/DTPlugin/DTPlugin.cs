@@ -405,7 +405,7 @@ namespace FedeDashboard
             bridge.Attach("Attesa_NomeColore", () => NormalizeColor(Settings.Idle.NameColor, "#FFFFFFFF"));
             bridge.Attach("Attesa_Modo", () => Settings.Idle.Mode);
             sectors = new SectorTracker(p => Raw(p), p => bridge.GetPropertyValue(p));
-            for (int i = 0; i < 3; i++) { int si = i; bridge.Attach("Settore_" + (si + 1) + "_Colore", () => sectors.Color(si)); bridge.Attach("Settore_" + (si + 1) + "_Striscia", () => sectors.Strip(si)); }
+            for (int i = 0; i < 3; i++) { int si = i; bridge.Attach("Settore_" + (si + 1) + "_Colore", () => acrOn && rally != null ? rally.ThirdColor(si) : sectors.Color(si)); bridge.Attach("Settore_" + (si + 1) + "_Striscia", () => sectors.Strip(si)); }
             foreach (var key in new[] { "Attiva", "Soste", "Finestra", "FinestraColore", "Ratio", "Stint", "Giri", "Necessaria", "Litri", "EnergiaNec", "Questo", "Prossimo", "Chiusura" })
             {
                 string kk = key;
@@ -925,6 +925,7 @@ namespace FedeDashboard
         bool isIRacing;
         string currentGame = "";
         string lastGameKey = null;
+        bool gameWasRunning;
 
         /// <summary>Gioco cambiato: se ha pagine proprie le mette in uso (la dash si ricompone da sola), altrimenti le predefinite.</summary>
         void CheckGamePages()
@@ -935,6 +936,7 @@ namespace FedeDashboard
             lastGameKey = key;
             var s = Settings;
             if (!s.AutoGamePages) return;
+            if (key == "ACR") { if (s.EnsureRallyPages()) SaveSettings(); }
             string target = s.HasProfile(key) ? key : "";
             if (target == s.ProfileGame) return;
             if (s.SwitchProfile(target))
@@ -968,6 +970,9 @@ namespace FedeDashboard
                 var now = DateTime.Now;
                 currentGame = Convert.ToString(bridge.GetPropertyValue("DataCorePlugin.CurrentGame") ?? "");
                 isIRacing = currentGame.Equals("IRacing", StringComparison.OrdinalIgnoreCase);
+                bool runNow = AsBool(GetMember(data, "GameRunning"));
+                if (runNow && !gameWasRunning) lastGameKey = null;      // gioco appena partito: ricontrolla quali pagine usare
+                gameWasRunning = runNow;
                 CheckGamePages();
                 try { UpdateRally(); } catch (Exception ex) { if (!rallyErr) { rallyErr = true; FedeLog.Error("dati rally", ex); } }
                 sessionTypeCache = Convert.ToString(bridge.GetPropertyValue("DataCorePlugin.GameData.SessionTypeName") ?? "");
@@ -986,7 +991,8 @@ namespace FedeDashboard
                 {
                     object v;
                     string src = rt.Settings.Source;
-                    if (string.IsNullOrWhiteSpace(src))
+                    if (acrOn && RallyChannel(rt.Def.Id, out v)) { }
+                    else if (string.IsNullOrWhiteSpace(src))
                     {
                         v = null;
                     }
@@ -2731,7 +2737,7 @@ namespace FedeDashboard
                 string k = Wheels[w];
                 var tt = Find("TyreT" + k); var tp = Find("TyreP" + k); var bt = Find("BrakeT" + k);
                 next["TyreT" + k] = ThreeColors(tt != null ? tt.Value : double.NaN, t.TyreCold, t.TyreOptimal, t.TyreHot);
-                next["TyreP" + k] = ThreeColors(tp != null ? tp.Value : double.NaN, t.PressLow, t.PressOptimal, t.PressHigh);
+                next["TyreP" + k] = ThreeColors(tp != null && !acrOn ? tp.Value : double.NaN, t.PressLow, t.PressOptimal, t.PressHigh);
                 next["Gomma_" + k + "_Stato"] = TyreState(w);
                 string mc, ml = Compound(w, out mc);
                 next["Gomma_" + k + "_Mescola"] = ml;
@@ -2741,6 +2747,8 @@ namespace FedeDashboard
                 next["TyreW" + k] = double.IsNaN(wear) || wear <= 0 ? "#FF9E9E9E" : (wear >= 60 ? "#FF00E676" : (wear >= 30 ? "#FFFFD600" : "#FFFF1744"));
                 next["BrakeT" + k] = ThreeColors(bt != null ? bt.Value : double.NaN, t.BrakeCold, t.BrakeOptimal, t.BrakeHot);
                 var surf = SurfaceTemps(w);
+                var ap = acrLast;
+                if (acrOn && ap != null) surf = new[] { ap.TyreT[w], ap.TyreT[w], ap.TyreT[w] };
                 for (int j = 0; j < 3; j++)
                     next["Strisce_" + k + "_" + (j + 1)] = double.IsNaN(surf[j]) ? "#FF3A3A3A" : ThreeColors(surf[j], t.TyreCold, t.TyreOptimal, t.TyreHot);
             }
@@ -2756,6 +2764,7 @@ namespace FedeDashboard
                 double tv = Num(tt);
                 return !double.IsNaN(tv) && tv < -100 ? null : tt;
             }
+            if (src.StartsWith("@rally_", StringComparison.OrdinalIgnoreCase)) { string rs; return rallyVals.TryGetValue(src.Substring(7), out rs) && rs.Length > 0 && rs != "-" ? rs : null; }
             if (src.StartsWith("@press_", StringComparison.OrdinalIgnoreCase)) return TyrePressure(src.Substring(7).ToUpperInvariant());
             if (src.StartsWith("@raw:", StringComparison.OrdinalIgnoreCase)) return Raw(src.Substring(5).Trim());
             switch (src.ToLowerInvariant())
@@ -2959,11 +2968,50 @@ namespace FedeDashboard
         static string TyreBg(double t) { return !(t > 0) ? "#FF242424" : (t < 50 ? "#FF0D47A1" : (t > 105 ? "#FFB71C1C" : "#FF1B5E20")); }
         static string TempCol(double t, double cold, double hot) { return !(t > 0) ? "#FFFFFFFF" : (t < cold ? "#FF64B5F6" : (t > hot ? "#FFFF5252" : "#FFFFFFFF")); }
 
+        volatile bool acrOn;             // AC Rally con la memoria del gioco leggibile
+
+        static object Nz(double v) { return double.IsNaN(v) ? null : (object)v; }
+
+        /// <summary>Con AC Rally le schede normali (tempi, delta, gomme, freni, temperature, TC/ABS/BB, giri) prendono i dati letti dal gioco.</summary>
+        bool RallyChannel(string id, out object v)
+        {
+            v = null;
+            var p = acrLast;
+            if (p == null || rally == null) return false;
+            switch (id)
+            {
+                case "Delta": v = Nz(rally.Delta); return true;
+                case "CurLap": v = Nz(rally.Time); return true;
+                case "LastLap": v = Nz(rally.Last); return true;
+                case "BestLap": v = Nz(rally.Best); return true;
+                case "EstLap": v = Nz(rally.Finished ? rally.Time : rally.Best + rally.Delta); return true;
+                case "WaterTemp": v = Nz(p.Water); return true;
+                case "AirTemp": v = Nz(p.Air); return true;
+                case "TrackTemp": v = Nz(p.Road); return true;
+                case "OilTemp": return true;
+                case "TC": v = RLevel(p.Tc); return true;
+                case "ABS": v = RLevel(p.Abs); return true;
+                case "BB": if (!(p.BrakeBias > 0)) return false; v = p.BrakeBias <= 1 ? p.BrakeBias * 100 : p.BrakeBias; return true;
+                case "RpmPct":
+                    if (!(p.MaxRpm > 1000)) return false;
+                    v = Nz(Num(bridge.GetPropertyValue("DataCorePlugin.GameData.Rpms")) / p.MaxRpm * 100); return true;
+            }
+            for (int i = 0; i < 4; i++)
+            {
+                if (id == "TyreT" + Wheels[i]) { v = Nz(p.TyreT[i]); return true; }
+                if (id == "TyreP" + Wheels[i]) { v = p.TyreP[i] > 0 ? (object)Settings.Tyres.FromKpa(p.TyreP[i] * 6.894757) : null; return true; }
+                if (id == "BrakeT" + Wheels[i]) { v = Nz(p.BrakeT[i]); return true; }
+                if (id == "TyreW" + Wheels[i]) return true;          // il gioco non da' l'usura
+            }
+            return false;
+        }
+
         void UpdateRally()
         {
             bool isAcr = GameProfile.KeyOf(currentGame) == "ACR";
             AcrData a = null;
             if (isAcr) a = acr.Read(); else { acr.Dispose(); acrLast = null; }
+            acrOn = a != null;
             var v = new Dictionary<string, string>();
             Func<string, double> gd = n => Num(bridge.GetPropertyValue("DataCorePlugin.GameData." + n));
             Func<string, double> gs = n => Seconds(bridge.GetPropertyValue("DataCorePlugin.GameData." + n));

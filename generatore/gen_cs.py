@@ -105,6 +105,20 @@ for p in DEFAULT_PAGES:
 w("            return list;")
 w("        }")
 w("")
+w("        public static List<PageSettings> DefaultRallyPages()")
+w("        {")
+w("            var list = new List<PageSettings>();")
+for p in RALLY_PAGES:
+    def il(v, n):
+        v = list(v) + [0] * (n - len(v))
+        return "new List<int> " + arr(v)
+    w("            list.Add(new PageSettings { Name = %s, Frame = %d, GridLeft = %d, GridRight = %d, Toolbar = %d, SidebarLeft = %d, SidebarRight = %d," % (
+        s(p["name"]), p["frame"], p["grid_l"], p["grid_r"], p["toolbar"], p["SL"], p["SR"]))
+    w("                Left = %s, Right = %s, Bottom = %s, Center = %s, CenterLayout = %d, %s });" % (
+        il(p["L"], MAX_SIDE_SLOTS), il(p["R"], MAX_SIDE_SLOTS), il(p["T"], MAX_TOOL_SLOTS), il(p["C"], CENTER_ROWS), p["center"], p["extra"]))
+w("            return list;")
+w("        }")
+w("")
 w("        // DT LapBox: schermo %dx%d, blocchi possibili {x, y, w, h} e per ogni griglia i blocchi usati (in ordine di riquadro)" % (LB_W, LB_H))
 w("        public const int LapBoxWidth = %d;" % LB_W)
 w("        public const int LapBoxHeight = %d;" % LB_H)

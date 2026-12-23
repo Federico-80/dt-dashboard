@@ -29,6 +29,8 @@ namespace FedeDashboard
         public List<GameProfile> GameProfiles { get; set; } = new List<GameProfile>();
         /// <summary>Quando parte un gioco con pagine proprie, usa quelle da solo.</summary>
         public bool AutoGamePages { get; set; } = true;
+        /// <summary>Pagine rally pronte gia' messe una volta (se poi le togli non tornano da sole).</summary>
+        public bool RallyPagesDone { get; set; }
         public bool LiftCoastOff { get; set; }   // true = niente conto alla rovescia lift & coast (LMU)
 
         // ---------------------------------------------------------------- DT LapBox (RaceSense LapBox 4")
@@ -79,10 +81,29 @@ namespace FedeDashboard
             if (string.IsNullOrEmpty(key) || HasProfile(key)) { SwitchProfile(key); return; }
             List<PageSettings> src = ProfileGame.Length == 0 ? Pages : (Stored("") != null ? Stored("").Pages : null);
             var copy = new List<PageSettings>();
-            if (src != null) foreach (var p in src) copy.Add(p.Clone(p.Name));
+            if (key == "ACR") { copy.AddRange(Catalog.DefaultRallyPages()); RallyPagesDone = true; }
+            else if (src != null) foreach (var p in src) copy.Add(p.Clone(p.Name));
             if (copy.Count == 0) copy.AddRange(Catalog.DefaultPages());
             GameProfiles.Add(new GameProfile { Game = key, Pages = copy, ActivePage = 0 });
             SwitchProfile(key);
+        }
+
+        /// <summary>
+        /// Pagine per AC Rally: se non ce ne sono le crea con quelle pronte; se ne avevi gia' aggiunge solo la pagina "Prova" in fondo.
+        /// Si fa una volta sola. true se ha cambiato qualcosa.
+        /// </summary>
+        public bool EnsureRallyPages()
+        {
+            if (RallyPagesDone) return false;
+            RallyPagesDone = true;
+            var ready = Catalog.DefaultRallyPages();
+            foreach (var p in ready) p.Normalize();
+            if (!HasProfile("ACR")) { GameProfiles.Add(new GameProfile { Game = "ACR", Pages = ready, ActivePage = 0 }); return true; }
+            var st = Stored("ACR");
+            var list = ProfileGame == "ACR" ? Pages : st.Pages;
+            list.AddRange(ready);
+            if (ProfileGame == "ACR") ActivePage = list.Count - ready.Count; else st.ActivePage = list.Count - ready.Count;
+            return true;
         }
 
         /// <summary>Il gioco torna a usare le pagine predefinite (le sue vengono cancellate).</summary>
